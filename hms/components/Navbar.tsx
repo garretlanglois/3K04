@@ -49,6 +49,7 @@ export function Navbar() {
                     </NavigationMenuItem>
                 </NavigationMenuList>
             </NavigationMenu>
+            <div></div>
         </header>
     );
 }
