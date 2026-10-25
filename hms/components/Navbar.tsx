@@ -7,6 +7,7 @@ import {
   LogOutIcon,
   SettingsIcon,
   UserIcon,
+  ChartColumnIncreasingIcon,
 } from "lucide-react";
 
 import {
@@ -51,37 +52,37 @@ export function Navbar({ onProfile, onSettings, onSignOut }: NavbarProps = {}) {
           <NavigationMenuItem>
             <NavigationMenuLink
               className={navigationMenuTriggerStyle()}
-              render={<Link href="/docs">Dashboard</Link>}
+              render={<Link href="/">Dashboard</Link>}
             />
           </NavigationMenuItem>
           <NavigationMenuItem>
             <NavigationMenuLink
               className={navigationMenuTriggerStyle()}
-              render={<Link href="/docs">Cabinets</Link>}
+              render={<Link href="/cabinets">Cabinets</Link>}
             />
           </NavigationMenuItem>
           <NavigationMenuItem>
             <NavigationMenuLink
               className={navigationMenuTriggerStyle()}
-              render={<Link href="/docs">Alarms</Link>}
+              render={<Link href="/alarms">Alarms</Link>}
             />
           </NavigationMenuItem>
           <NavigationMenuItem>
             <NavigationMenuLink
               className={navigationMenuTriggerStyle()}
-              render={<Link href="/docs">Dose Orders</Link>}
+              render={<Link href="/dose-orders">Dose Orders</Link>}
             />
           </NavigationMenuItem>
           <NavigationMenuItem>
             <NavigationMenuLink
               className={navigationMenuTriggerStyle()}
-              render={<Link href="/docs">Reports & History</Link>}
+              render={<Link href="/reports-and-history">Reports & History</Link>}
             />
           </NavigationMenuItem>
           <NavigationMenuItem>
             <NavigationMenuLink
               className={navigationMenuTriggerStyle()}
-              render={<Link href="/docs">Administration</Link>}
+              render={<Link href="/admin">Administration</Link>}
             />
           </NavigationMenuItem>
         </NavigationMenuList>
@@ -111,27 +112,32 @@ export function Navbar({ onProfile, onSettings, onSignOut }: NavbarProps = {}) {
           </div>
         </DropdownMenuTrigger>
         <DropdownMenuContent
-          align="end"
-          sideOffset={8}
-          className="w-56 max-w-(--available-width)"
+            align="end"
+            sideOffset={8}
+            className="w-56 max-w-(--available-width)"
         >
-          <DropdownMenuItem disabled={!onProfile} onClick={onProfile}>
-            <UserIcon aria-hidden="true" className="size-4" />
-            Profile
-          </DropdownMenuItem>
-          <DropdownMenuItem disabled={!onSettings} onClick={onSettings}>
-            <SettingsIcon aria-hidden="true" className="size-4" />
-            Settings
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            disabled={!onSignOut}
-            onClick={onSignOut}
-            variant="destructive"
-          >
-            <LogOutIcon aria-hidden="true" className="size-4" />
-            Sign out
-          </DropdownMenuItem>
+            <DropdownMenuItem disabled={!onProfile} onClick={onProfile}>
+                <ChartColumnIncreasingIcon/>
+                Logged In For: 1H 45S
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem disabled={!onProfile} onClick={onProfile}>
+                <UserIcon aria-hidden="true" className="size-4" />
+                Profile
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={!onSettings} onClick={onSettings}>
+                <SettingsIcon aria-hidden="true" className="size-4" />
+                Settings
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+                disabled={!onSignOut}
+                onClick={onSignOut}
+                variant="destructive"
+            >
+                <LogOutIcon aria-hidden="true" className="size-4" />
+                Sign out
+            </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </header>
