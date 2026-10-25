@@ -1,18 +1,3 @@
-import Image from "next/image";
-import {
-  NavigationMenu,
-  NavigationMenuLink, 
-  NavigationMenuItem,
-  NavigationMenuList,
-  navigationMenuTriggerStyle
-} from "@/components/ui/navigation-menu";
-
-import Link from "next/link";
-
-export default function Home() {
-  return (
-    <div className="p-10">
-      Hello World!
-    </div>
-  );
+export default function DashboardPage() {
+  return <main aria-label="Dashboard" className="flex-1" />;
 }

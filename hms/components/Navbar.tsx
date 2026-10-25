@@ -76,7 +76,9 @@ export function Navbar({ onProfile, onSettings, onSignOut }: NavbarProps = {}) {
           <NavigationMenuItem>
             <NavigationMenuLink
               className={navigationMenuTriggerStyle()}
-              render={<Link href="/reports-and-history">Reports & History</Link>}
+              render={
+                <Link href="/reports-and-history">Reports & History</Link>
+              }
             />
           </NavigationMenuItem>
           <NavigationMenuItem>
@@ -112,32 +114,38 @@ export function Navbar({ onProfile, onSettings, onSignOut }: NavbarProps = {}) {
           </div>
         </DropdownMenuTrigger>
         <DropdownMenuContent
-            align="end"
-            sideOffset={8}
-            className="w-56 max-w-(--available-width)"
+          align="end"
+          sideOffset={8}
+          className="w-56 max-w-(--available-width)"
         >
-            <DropdownMenuItem disabled={!onProfile} onClick={onProfile}>
-                <ChartColumnIncreasingIcon/>
-                Logged In For: 1H 45S
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem disabled={!onProfile} onClick={onProfile}>
-                <UserIcon aria-hidden="true" className="size-4" />
-                Profile
-            </DropdownMenuItem>
-            <DropdownMenuItem disabled={!onSettings} onClick={onSettings}>
-                <SettingsIcon aria-hidden="true" className="size-4" />
-                Settings
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-                disabled={!onSignOut}
-                onClick={onSignOut}
-                variant="destructive"
-            >
-                <LogOutIcon aria-hidden="true" className="size-4" />
-                Sign out
-            </DropdownMenuItem>
+          <DropdownMenuItem disabled={!onProfile} onClick={onProfile}>
+            <ChartColumnIncreasingIcon />
+            Logged In For: 1H 45S
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            render={<Link href="/profile" />}
+            onClick={onProfile}
+          >
+            <UserIcon aria-hidden="true" className="size-4" />
+            Profile
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            render={<Link href="/settings" />}
+            onClick={onSettings}
+          >
+            <SettingsIcon aria-hidden="true" className="size-4" />
+            Settings
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            disabled={!onSignOut}
+            onClick={onSignOut}
+            variant="destructive"
+          >
+            <LogOutIcon aria-hidden="true" className="size-4" />
+            Sign out
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </header>
