@@ -1,0 +1,10 @@
+{
+  "tailwindCSS.experimental.configFile": "hms/app/globals.css",
+  "tailwindCSS.classFunctions": ["cn", "cva"],
+  "files.associations": {
+    "*.css": "tailwindcss"
+  },
+  "editor.quickSuggestions": {
+    "strings": "on"
+  }
+}

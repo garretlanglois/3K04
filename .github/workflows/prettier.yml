@@ -1,0 +1,23 @@
+name: Prettier
+
+on:
+  pull_request:
+    paths:
+      - "hms/**"
+      - ".github/workflows/prettier.yml"
+
+jobs:
+  prettier:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: hms
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: hms/package-lock.json
+      - run: npm ci
+      - run: npm run format:check
