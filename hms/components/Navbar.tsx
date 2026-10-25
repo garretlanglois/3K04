@@ -41,13 +41,22 @@ export function Navbar() {
                         </Link>
                     </NavigationMenuItem>
                    <NavigationMenuItem>
-                        <NavigationMenuLink className={navigationMenuTriggerStyle()} render={<Link href="/docs">Docs</Link>} />
+                        <NavigationMenuLink className={navigationMenuTriggerStyle()} render={<Link href="/docs">Dashboard</Link>} />
                     </NavigationMenuItem>
                     <NavigationMenuItem>
-                        <NavigationMenuLink className={navigationMenuTriggerStyle()} render={<Link href="/docs">Docs</Link>} />
+                        <NavigationMenuLink className={navigationMenuTriggerStyle()} render={<Link href="/docs">Cabinets</Link>} />
                     </NavigationMenuItem>
                     <NavigationMenuItem>
-                        <NavigationMenuLink className={navigationMenuTriggerStyle()} render={<Link href="/docs">Docs</Link>} />
+                        <NavigationMenuLink className={navigationMenuTriggerStyle()} render={<Link href="/docs">Alarms</Link>} />
+                    </NavigationMenuItem>
+                    <NavigationMenuItem>
+                        <NavigationMenuLink className={navigationMenuTriggerStyle()} render={<Link href="/docs">Dose Orders</Link>} />
+                    </NavigationMenuItem>
+                    <NavigationMenuItem>
+                        <NavigationMenuLink className={navigationMenuTriggerStyle()} render={<Link href="/docs">Reports & History</Link>} />
+                    </NavigationMenuItem>
+                    <NavigationMenuItem>
+                        <NavigationMenuLink className={navigationMenuTriggerStyle()} render={<Link href="/docs">Administration</Link>} />
                     </NavigationMenuItem>
                 </NavigationMenuList>
             </NavigationMenu>
