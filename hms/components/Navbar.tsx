@@ -60,7 +60,17 @@ export function Navbar() {
                     </NavigationMenuItem>
                 </NavigationMenuList>
             </NavigationMenu>
-            <div></div>
+            <button className="ml-auto mr-10">
+                <div className="flex p-3 transition-colors duration-500 hover:bg-gray-100 rounded-xs">
+                    <div className="flex flex-col text-right justify-center mr-3">
+                        <div className="text-base font-bold text-[#2653D8]">Jane Doe</div>
+                        <div className="text-sm font-light">Admin</div>
+                    </div>
+                    <div className="relative w-14 aspect-square overflow-hidden rounded-xs">
+                        <Image src="/default_pfp.jpg" alt="Default user profile pic" fill className="object-cover" />
+                    </div>
+                </div>
+            </button>
         </header>
     );
 }
