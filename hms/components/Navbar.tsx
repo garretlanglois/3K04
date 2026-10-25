@@ -36,7 +36,9 @@ export function Navbar() {
             <NavigationMenu>
                 <NavigationMenuList>
                     <NavigationMenuItem>
-                        <Image src="/logo.png" alt="Logo" width={90} height={90} priority />
+                        <Link href="/">
+                            <Image src="/logo.png" alt="Logo" width={90} height={90} priority />
+                        </Link>
                     </NavigationMenuItem>
                    <NavigationMenuItem>
                         <NavigationMenuLink className={navigationMenuTriggerStyle()} render={<Link href="/docs">Docs</Link>} />
