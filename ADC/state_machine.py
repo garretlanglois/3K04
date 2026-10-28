@@ -2,9 +2,12 @@
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Protocol
+
+
+EST = timezone(timedelta(hours=-5), "EST")
 
 
 class State(Enum):
@@ -75,7 +78,8 @@ class CabinetStateMachine:
     @property
     def dispensing_allowed(self) -> bool:
         """Mode-level permission only; user, stock and quantity checks still apply."""
-        return self.state is State.NORMAL # Later we need to define what states allow dispensing, maybe need to look more or add more states/conditions
+        return self.state is State.NORMAL 
+        # Later we need to define what states allow dispensing, maybe need to look more or add more states/conditions
 
     @property
     def audit(self) -> tuple[AuditEntry, ...]: # Tuple is used to make it immutable, so that the caller cannot modify the internal list of audit entries.
@@ -134,7 +138,7 @@ class CabinetStateMachine:
             raise HardwareSafetyError("Unable to request all locks; ADC is in Fault") from exc
 
     def _record(self, event: str, previous: State, accepted: bool, detail: str) -> None:
-        entry = AuditEntry(datetime.now(timezone.utc), event, previous, self.state, accepted, detail)
+        entry = AuditEntry(datetime.now(EST), event, previous, self.state, accepted, detail)
         self._audit.append(entry)
         message = (
             f"{entry.event} | {entry.previous.value} -> {entry.current.value} | "
