@@ -1,0 +1,19 @@
+# Local Python environments and generated files
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+build/
+dist/
+
+# Runtime databases, logs, and exports
+/data/*
+!/data/.gitkeep
+
+# Local configuration and credentials
+.env
+.env.*
