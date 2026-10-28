@@ -13,7 +13,7 @@
 Figure 1: Initial Diagram of System Design
 
 ###### Functional & Non Requirements
-- Created a tracker for all requirements, user stories, and verifications
+- Created a tracker for all requirements, user stories, and verification criteria
 - Began writing down requirements for each components, and caterogized them with functional or non functional 
 - Created verification cases for each requirement
 
@@ -21,3 +21,10 @@ Figure 1: Initial Diagram of System Design
 - Decided Phil and Garret working on part b, Max and Everson working on part a
 - Assigned the current requirements to a respective team member
 
+##### Todo:
+- Move requirements from xslx to formal requirement doc
+- Fill out the rest of the missing verification steps 
+- Refine the verification for the existing requirements 
+- Create user stories
+- Move requirements to Github Issues
+- Assign Github issues

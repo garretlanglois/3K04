@@ -1,0 +1,257 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" version="24.7.17">
+  <diagram id="architecture" name="High-level architecture">
+    <mxGraphModel dx="1800" dy="1170" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1800" pageHeight="1170" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="adc-boundary" value="" style="rounded=0;fillColor=#FAFCFE;strokeColor=#52657B;strokeWidth=1.8;dashed=1;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="70" y="330" width="690" height="730" />
+        </mxCell>
+        <mxCell id="monitoring-boundary" value="" style="rounded=0;fillColor=#FAFCFE;strokeColor=#52657B;strokeWidth=1.8;dashed=1;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1040" y="330" width="700" height="730" />
+        </mxCell>
+        <mxCell id="cabinet-users" value="" style="rounded=0;fillColor=#E7F0FA;strokeColor=#172B42;strokeWidth=1.8;container=1;collapsible=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="130" y="150" width="580" height="100" />
+        </mxCell>
+        <mxCell id="cabinet-users-text-0" value="Cabinet users" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=22;fontColor=#172B42;fontStyle=1;align=center;verticalAlign=middle;" vertex="1" parent="cabinet-users">
+          <mxGeometry as="geometry" x="8.0" y="1" width="564" height="34" />
+        </mxCell>
+        <mxCell id="cabinet-users-text-1" value="Nurses, pharmacists, technicians" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=19;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="cabinet-users">
+          <mxGeometry as="geometry" x="8.0" y="40" width="564" height="31" />
+        </mxCell>
+        <mxCell id="monitoring-users" value="" style="rounded=0;fillColor=#E7F0FA;strokeColor=#172B42;strokeWidth=1.8;container=1;collapsible=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1100" y="150" width="600" height="100" />
+        </mxCell>
+        <mxCell id="monitoring-users-text-0" value="Monitoring users" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=22;fontColor=#172B42;fontStyle=1;align=center;verticalAlign=middle;" vertex="1" parent="monitoring-users">
+          <mxGeometry as="geometry" x="8.0" y="1" width="584" height="34" />
+        </mxCell>
+        <mxCell id="monitoring-users-text-1" value="Nurses, pharmacists, technicians, administrators" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=19;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="monitoring-users">
+          <mxGeometry as="geometry" x="8.0" y="40" width="584" height="31" />
+        </mxCell>
+        <mxCell id="cabinet-ui" value="" style="rounded=0;fillColor=#EAF4EE;strokeColor=#172B42;strokeWidth=1.8;container=1;collapsible=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="130" y="410" width="580" height="110" />
+        </mxCell>
+        <mxCell id="cabinet-ui-text-0" value="Cabinet interface" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=23;fontColor=#172B42;fontStyle=1;align=center;verticalAlign=middle;" vertex="1" parent="cabinet-ui">
+          <mxGeometry as="geometry" x="8.0" y="3" width="564" height="35" />
+        </mxCell>
+        <mxCell id="cabinet-ui-text-1" value="Tkinter" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=19;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="cabinet-ui">
+          <mxGeometry as="geometry" x="8.0" y="39" width="564" height="31" />
+        </mxCell>
+        <mxCell id="cabinet-ui-text-2" value="Login, dispense, refill, maintenance" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=18;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="cabinet-ui">
+          <mxGeometry as="geometry" x="8.0" y="66" width="564" height="30" />
+        </mxCell>
+        <mxCell id="dashboard" value="" style="rounded=0;fillColor=#F0EBF8;strokeColor=#172B42;strokeWidth=1.8;container=1;collapsible=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1100" y="410" width="600" height="110" />
+        </mxCell>
+        <mxCell id="dashboard-text-0" value="Operator dashboard" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=23;fontColor=#172B42;fontStyle=1;align=center;verticalAlign=middle;" vertex="1" parent="dashboard">
+          <mxGeometry as="geometry" x="8.0" y="3" width="584" height="35" />
+        </mxCell>
+        <mxCell id="dashboard-text-1" value="React" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=19;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="dashboard">
+          <mxGeometry as="geometry" x="8.0" y="39" width="584" height="31" />
+        </mxCell>
+        <mxCell id="dashboard-text-2" value="Cabinet status, alerts, history and reports" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=18;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="dashboard">
+          <mxGeometry as="geometry" x="8.0" y="66" width="584" height="30" />
+        </mxCell>
+        <mxCell id="cabinet-control" value="" style="rounded=0;fillColor=#EAF4EE;strokeColor=#172B42;strokeWidth=1.8;container=1;collapsible=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="130" y="655" width="580" height="180" />
+        </mxCell>
+        <mxCell id="cabinet-control-text-0" value="Cabinet control software" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=23;fontColor=#172B42;fontStyle=1;align=center;verticalAlign=middle;" vertex="1" parent="cabinet-control">
+          <mxGeometry as="geometry" x="8.0" y="4" width="564" height="35" />
+        </mxCell>
+        <mxCell id="cabinet-control-text-1" value="Python state machine" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=19;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="cabinet-control">
+          <mxGeometry as="geometry" x="8.0" y="39" width="564" height="31" />
+        </mxCell>
+        <mxCell id="cabinet-control-text-2" value="Access control, dispensing, inventory" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=19;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="cabinet-control">
+          <mxGeometry as="geometry" x="8.0" y="70" width="564" height="31" />
+        </mxCell>
+        <mxCell id="cabinet-control-text-3" value="Fault handling, modes, local event logging" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=19;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="cabinet-control">
+          <mxGeometry as="geometry" x="8.0" y="99" width="564" height="31" />
+        </mxCell>
+        <mxCell id="cabinet-control-text-4" value="Safe local operation during network loss" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=19;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="cabinet-control">
+          <mxGeometry as="geometry" x="8.0" y="128" width="564" height="31" />
+        </mxCell>
+        <mxCell id="monitoring-backend" value="" style="rounded=0;fillColor=#F0EBF8;strokeColor=#172B42;strokeWidth=1.8;container=1;collapsible=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1100" y="655" width="600" height="180" />
+        </mxCell>
+        <mxCell id="monitoring-backend-text-0" value="Monitoring application" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=23;fontColor=#172B42;fontStyle=1;align=center;verticalAlign=middle;" vertex="1" parent="monitoring-backend">
+          <mxGeometry as="geometry" x="8.0" y="4" width="584" height="35" />
+        </mxCell>
+        <mxCell id="monitoring-backend-text-1" value="Django" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=19;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="monitoring-backend">
+          <mxGeometry as="geometry" x="8.0" y="39" width="584" height="31" />
+        </mxCell>
+        <mxCell id="monitoring-backend-text-2" value="User access, schedules and configuration" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=19;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="monitoring-backend">
+          <mxGeometry as="geometry" x="8.0" y="70" width="584" height="31" />
+        </mxCell>
+        <mxCell id="monitoring-backend-text-3" value="Inventory, alarms and cabinet health" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=19;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="monitoring-backend">
+          <mxGeometry as="geometry" x="8.0" y="99" width="584" height="31" />
+        </mxCell>
+        <mxCell id="monitoring-backend-text-4" value="History, authorization and reports" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=19;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="monitoring-backend">
+          <mxGeometry as="geometry" x="8.0" y="128" width="584" height="31" />
+        </mxCell>
+        <mxCell id="local-store" value="" style="rounded=0;fillColor=#EAF4EE;strokeColor=#172B42;strokeWidth=1.8;container=1;collapsible=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="130" y="910" width="230" height="125" />
+        </mxCell>
+        <mxCell id="local-store-text-0" value="Local storage" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=21;fontColor=#172B42;fontStyle=1;align=center;verticalAlign=middle;" vertex="1" parent="local-store">
+          <mxGeometry as="geometry" x="8.0" y="5" width="214" height="33" />
+        </mxCell>
+        <mxCell id="local-store-text-1" value="SQLite" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=18;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="local-store">
+          <mxGeometry as="geometry" x="8.0" y="38" width="214" height="30" />
+        </mxCell>
+        <mxCell id="local-store-text-2" value="Inventory, cached access," style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=17;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="local-store">
+          <mxGeometry as="geometry" x="8.0" y="64" width="214" height="29" />
+        </mxCell>
+        <mxCell id="local-store-text-3" value="event buffer" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=17;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="local-store">
+          <mxGeometry as="geometry" x="8.0" y="87" width="214" height="29" />
+        </mxCell>
+        <mxCell id="hardware" value="" style="rounded=0;fillColor=#EEF1F4;strokeColor=#172B42;strokeWidth=1.8;container=1;collapsible=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="480" y="910" width="230" height="125" />
+        </mxCell>
+        <mxCell id="hardware-text-0" value="Existing hardware" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=21;fontColor=#172B42;fontStyle=1;align=center;verticalAlign=middle;" vertex="1" parent="hardware">
+          <mxGeometry as="geometry" x="8.0" y="5" width="214" height="33" />
+        </mxCell>
+        <mxCell id="hardware-text-1" value="Locks, drawers," style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=18;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="hardware">
+          <mxGeometry as="geometry" x="8.0" y="45" width="214" height="30" />
+        </mxCell>
+        <mxCell id="hardware-text-2" value="sensors / actuators" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=18;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="hardware">
+          <mxGeometry as="geometry" x="8.0" y="73" width="214" height="30" />
+        </mxCell>
+        <mxCell id="central-store" value="" style="rounded=0;fillColor=#F0EBF8;strokeColor=#172B42;strokeWidth=1.8;container=1;collapsible=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1240" y="910" width="400" height="125" />
+        </mxCell>
+        <mxCell id="central-store-text-0" value="Central data store" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=22;fontColor=#172B42;fontStyle=1;align=center;verticalAlign=middle;" vertex="1" parent="central-store">
+          <mxGeometry as="geometry" x="8.0" y="4" width="384" height="34" />
+        </mxCell>
+        <mxCell id="central-store-text-1" value="SQLite" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=19;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="central-store">
+          <mxGeometry as="geometry" x="8.0" y="41" width="384" height="31" />
+        </mxCell>
+        <mxCell id="central-store-text-2" value="Inventory, history, users, schedules" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=18;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="central-store">
+          <mxGeometry as="geometry" x="8.0" y="73" width="384" height="30" />
+        </mxCell>
+        <mxCell id="flow-0" style="edgeStyle=none;strokeColor=#172B42;strokeWidth=2;startArrow=block;startFill=1;endArrow=block;endFill=1;exitX=0.8793103448275862;exitY=1.0;exitPerimeter=0;entryX=0.8793103448275862;entryY=0.0;entryPerimeter=0;" edge="1" parent="1" source="cabinet-users" target="cabinet-ui">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="flow-label-0-0" value="Credentials / actions" style="text;html=0;strokeColor=none;fillColor=#FAFCFE;fontFamily=Arial;fontSize=17;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="404.989501953125" y="271" width="170.02099609375" height="29" />
+        </mxCell>
+        <mxCell id="flow-label-0-1" value="Guidance / status" style="text;html=0;strokeColor=none;fillColor=#FAFCFE;fontFamily=Arial;fontSize=17;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="415.85107421875" y="296" width="148.2978515625" height="29" />
+        </mxCell>
+        <mxCell id="flow-1" style="edgeStyle=none;strokeColor=#172B42;strokeWidth=2;startArrow=block;startFill=1;endArrow=block;endFill=1;exitX=0.75;exitY=1.0;exitPerimeter=0;entryX=0.75;entryY=0.0;entryPerimeter=0;" edge="1" parent="1" source="monitoring-users" target="dashboard">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="flow-label-1-0" value="Login / user actions" style="text;html=0;strokeColor=none;fillColor=#FAFCFE;fontFamily=Arial;fontSize=17;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1248.2890625" y="271" width="163.421875" height="29" />
+        </mxCell>
+        <mxCell id="flow-label-1-1" value="Status / reports / alerts" style="text;html=0;strokeColor=none;fillColor=#FAFCFE;fontFamily=Arial;fontSize=17;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1236.49365234375" y="296" width="187.0126953125" height="29" />
+        </mxCell>
+        <mxCell id="flow-2" style="edgeStyle=none;strokeColor=#172B42;strokeWidth=2;startArrow=block;startFill=1;endArrow=block;endFill=1;exitX=0.5;exitY=1.0;exitPerimeter=0;entryX=0.5;entryY=0.0;entryPerimeter=0;" edge="1" parent="1" source="cabinet-ui" target="cabinet-control">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="flow-label-2-0" value="Credentials / requests" style="text;html=0;strokeColor=none;fillColor=#FAFCFE;fontFamily=Arial;fontSize=17;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="474.320068359375" y="552" width="181.35986328125" height="29" />
+        </mxCell>
+        <mxCell id="flow-label-2-1" value="Results / local status" style="text;html=0;strokeColor=none;fillColor=#FAFCFE;fontFamily=Arial;fontSize=17;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="479.051513671875" y="577" width="171.89697265625" height="29" />
+        </mxCell>
+        <mxCell id="flow-3" style="edgeStyle=none;strokeColor=#172B42;strokeWidth=2;startArrow=block;startFill=1;endArrow=block;endFill=1;exitX=0.5;exitY=1.0;exitPerimeter=0;entryX=0.5;entryY=0.0;entryPerimeter=0;" edge="1" parent="1" source="dashboard" target="monitoring-backend">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="flow-label-3-0" value="Actions / requests" style="text;html=0;strokeColor=none;fillColor=#FAFCFE;fontFamily=Arial;fontSize=17;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1164.43994140625" y="552" width="151.1201171875" height="29" />
+        </mxCell>
+        <mxCell id="flow-label-3-1" value="Dashboard updates" style="text;html=0;strokeColor=none;fillColor=#FAFCFE;fontFamily=Arial;fontSize=17;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1157.8076171875" y="577" width="164.384765625" height="29" />
+        </mxCell>
+        <mxCell id="flow-4" style="edgeStyle=none;strokeColor=#172B42;strokeWidth=2;startArrow=block;startFill=1;endArrow=block;endFill=1;exitX=0.20689655172413793;exitY=1.0;exitPerimeter=0;entryX=0.5217391304347826;entryY=0.0;entryPerimeter=0;" edge="1" parent="1" source="cabinet-control" target="local-store">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="flow-label-4-0" value="Read / write" style="text;html=0;strokeColor=none;fillColor=#FAFCFE;fontFamily=Arial;fontSize=17;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="109.648681640625" y="859" width="106.70263671875" height="29" />
+        </mxCell>
+        <mxCell id="flow-5" style="edgeStyle=none;strokeColor=#172B42;strokeWidth=2;startArrow=block;startFill=1;endArrow=block;endFill=1;exitX=0.7931034482758621;exitY=1.0;exitPerimeter=0;entryX=0.4782608695652174;entryY=0.0;entryPerimeter=0;" edge="1" parent="1" source="cabinet-control" target="hardware">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="flow-label-5-0" value="Commands /" style="text;html=0;strokeColor=none;fillColor=#FAFCFE;fontFamily=Arial;fontSize=17;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="631.818115234375" y="842" width="112.36376953125" height="29" />
+        </mxCell>
+        <mxCell id="flow-label-5-1" value="sensor readings" style="text;html=0;strokeColor=none;fillColor=#FAFCFE;fontFamily=Arial;fontSize=17;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="619.5205078125" y="867" width="136.958984375" height="29" />
+        </mxCell>
+        <mxCell id="flow-6" style="edgeStyle=none;strokeColor=#172B42;strokeWidth=2;startArrow=block;startFill=1;endArrow=block;endFill=1;exitX=0.5666666666666667;exitY=1.0;exitPerimeter=0;entryX=0.5;entryY=0.0;entryPerimeter=0;" edge="1" parent="1" source="monitoring-backend" target="central-store">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="flow-label-6-0" value="Read / write" style="text;html=0;strokeColor=none;fillColor=#FAFCFE;fontFamily=Arial;fontSize=17;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1266.648681640625" y="859" width="106.70263671875" height="29" />
+        </mxCell>
+        <mxCell id="flow-7" style="edgeStyle=none;strokeColor=#172B42;strokeWidth=2;startArrow=none;startFill=1;endArrow=block;endFill=1;exitX=1.0;exitY=0.3055555555555556;exitPerimeter=0;entryX=0.0;entryY=0.3055555555555556;entryPerimeter=0;" edge="1" parent="1" source="cabinet-control" target="monitoring-backend">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="flow-label-7-0" value="Inventory, events, alarms" style="text;html=0;strokeColor=none;fillColor=#FAFCFE;fontFamily=Arial;fontSize=17;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="802.043212890625" y="647" width="205.91357421875" height="29" />
+        </mxCell>
+        <mxCell id="flow-label-7-1" value="status, health, requests" style="text;html=0;strokeColor=none;fillColor=#FAFCFE;fontFamily=Arial;fontSize=17;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="809.115478515625" y="673" width="191.76904296875" height="29" />
+        </mxCell>
+        <mxCell id="flow-8" style="edgeStyle=none;strokeColor=#172B42;strokeWidth=2;startArrow=none;startFill=1;endArrow=block;endFill=1;exitX=0.0;exitY=0.8333333333333334;exitPerimeter=0;entryX=1.0;entryY=0.8333333333333334;entryPerimeter=0;" edge="1" parent="1" source="monitoring-backend" target="cabinet-control">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="flow-label-8-0" value="Schedules, configuration," style="text;html=0;strokeColor=none;fillColor=#FAFCFE;fontFamily=Arial;fontSize=17;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="801.54931640625" y="742" width="206.9013671875" height="29" />
+        </mxCell>
+        <mxCell id="flow-label-8-1" value="authorization data, responses" style="text;html=0;strokeColor=none;fillColor=#FAFCFE;fontFamily=Arial;fontSize=17;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="785.483154296875" y="768" width="239.03369140625003" height="29" />
+        </mxCell>
+        <mxCell id="title" value="ADC and Hospital Monitoring System" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=32;fontColor=#172B42;fontStyle=1;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="60" y="27" width="583.140625" height="44" />
+        </mxCell>
+        <mxCell id="subtitle" value="High-level architecture - local cabinet control and central monitoring." style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=21;fontColor=#172B42;fontStyle=0;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="60" y="80" width="648.6455078125" height="33" />
+        </mxCell>
+        <mxCell id="part-a" value="Part A - ADC cabinet" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=24;fontColor=#172B42;fontStyle=1;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="100" y="340" width="250.703125" height="36" />
+        </mxCell>
+        <mxCell id="repeat" value="Repeated for each cabinet: ADC 1 ... ADC n" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=17;fontColor=#172B42;fontStyle=0;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="100" y="373" width="348.62060546875" height="29" />
+        </mxCell>
+        <mxCell id="part-b" value="Part B - Monitoring System" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=24;fontColor=#172B42;fontStyle=1;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1070" y="340" width="324.02734375" height="36" />
+        </mxCell>
+        <mxCell id="central" value="One central application supervises multiple ADCs" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=17;fontColor=#172B42;fontStyle=0;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1070" y="373" width="388.28173828125" height="29" />
+        </mxCell>
+        <mxCell id="network" value="Hospital network" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=19;fontColor=#172B42;fontStyle=1;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="820.4619140625" y="559" width="169.076171875" height="31" />
+        </mxCell>
+        <mxCell id="protocol" value="ZeroMQ (planned)" style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=18;fontColor=#172B42;fontStyle=0;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="823.470703125" y="588" width="163.05859375000003" height="30" />
+        </mxCell>
+        <mxCell id="scope" value="Each ADC controls its own hardware. The monitoring system supervises multiple cabinets." style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=20;fontColor=#172B42;fontStyle=0;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="70" y="1077" width="816.33203125" height="32" />
+        </mxCell>
+        <mxCell id="legend" value="Arrows show information flow. Pending cabinet events are synchronized after the connection is restored." style="text;html=0;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=18;fontColor=#172B42;fontStyle=0;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="70" y="1119" width="846.4345703125001" height="30" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

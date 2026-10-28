@@ -1,0 +1,552 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" type="device">
+  <diagram id="adc-hms-use-cases" name="ADC and HMS - one page">
+    <mxGraphModel dx="2000" dy="2900" grid="1" gridSize="10" page="1" pageScale="1" pageWidth="2000" pageHeight="2900">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="view-0-boundary" value="" style="rounded=0;fillColor=#FFFFFF;strokeColor=#243246;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="320" y="150.0" width="1335" height="1130" />
+        </mxCell>
+        <mxCell id="view-0-title" value="Automated Dispensing Cabinet - Use Cases" style="text;html=0;align=left;fontSize=36;fontStyle=1;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="65" y="30.0" width="1850" height="50" />
+        </mxCell>
+        <mxCell id="view-0-subtitle" value="Section 6.2 | Access, dispensing, inventory, safety, operating modes and communication" style="text;html=0;align=left;fontSize=23;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="65" y="80.0" width="1850" height="40" />
+        </mxCell>
+        <mxCell id="view-0-boundary-title" value="Automated Dispensing Cabinet (ADC) software" style="text;html=0;align=left;fontSize=24;fontStyle=1;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="340" y="155.0" width="1100" height="35" />
+        </mxCell>
+        <mxCell id="view-0-dispense" value="&lt;b&gt;Dispense medication&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:16px&quot; color=&quot;#607086&quot;&gt;ADC-FR-002; US-ADC-01&lt;/font&gt;" style="ellipse;html=1;whiteSpace=wrap;fillColor=#edf5f0;strokeColor=#243246;strokeWidth=2;fontSize=22;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="395.0" y="244.0" width="330" height="112" />
+        </mxCell>
+        <mxCell id="view-0-restock" value="&lt;b&gt;Restock medication&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:16px&quot; color=&quot;#607086&quot;&gt;ADC-FR-002; US-ADC-02&lt;/font&gt;" style="ellipse;html=1;whiteSpace=wrap;fillColor=#edf5f0;strokeColor=#243246;strokeWidth=2;fontSize=22;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="395.0" y="459.0" width="330" height="112" />
+        </mxCell>
+        <mxCell id="view-0-mode" value="&lt;b&gt;Change operating mode&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:16px&quot; color=&quot;#607086&quot;&gt;ADC-FR-006; US-ADC-05&lt;/font&gt;" style="ellipse;html=1;whiteSpace=wrap;fillColor=#edf5f0;strokeColor=#243246;strokeWidth=2;fontSize=22;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="395.0" y="674.0" width="330" height="112" />
+        </mxCell>
+        <mxCell id="view-0-fault" value="&lt;b&gt;Detect and report faults&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:16px&quot; color=&quot;#607086&quot;&gt;ADC-FR-005; US-ADC-04&lt;/font&gt;" style="ellipse;html=1;whiteSpace=wrap;fillColor=#edf5f0;strokeColor=#243246;strokeWidth=2;fontSize=22;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="395.0" y="889.0" width="330" height="112" />
+        </mxCell>
+        <mxCell id="view-0-exchange" value="&lt;b&gt;Exchange operational&lt;br&gt;information with HMS&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:16px&quot; color=&quot;#607086&quot;&gt;ADC-FR-007&lt;/font&gt;" style="ellipse;html=1;whiteSpace=wrap;fillColor=#edf5f0;strokeColor=#243246;strokeWidth=2;fontSize=22;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="395.0" y="1104.0" width="330" height="112" />
+        </mxCell>
+        <mxCell id="view-0-verify" value="&lt;b&gt;Verify cached credentials&lt;br&gt;and action permission&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:16px&quot; color=&quot;#607086&quot;&gt;ADC-FR-001&lt;/font&gt;" style="ellipse;html=1;whiteSpace=wrap;fillColor=#edf5f0;strokeColor=#243246;strokeWidth=2;fontSize=22;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="955.0" y="244.0" width="330" height="112" />
+        </mxCell>
+        <mxCell id="view-0-inventory" value="&lt;b&gt;Validate quantity and&lt;br&gt;update inventory&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:16px&quot; color=&quot;#607086&quot;&gt;ADC-FR-002&lt;/font&gt;" style="ellipse;html=1;whiteSpace=wrap;fillColor=#edf5f0;strokeColor=#243246;strokeWidth=2;fontSize=22;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="955.0" y="459.0" width="330" height="112" />
+        </mxCell>
+        <mxCell id="view-0-log" value="&lt;b&gt;Record operational event&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:16px&quot; color=&quot;#607086&quot;&gt;ADC-FR-003, ADC-FR-004&lt;/font&gt;" style="ellipse;html=1;whiteSpace=wrap;fillColor=#edf5f0;strokeColor=#243246;strokeWidth=2;fontSize=22;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="955.0" y="674.0" width="330" height="112" />
+        </mxCell>
+        <mxCell id="view-0-buffer" value="&lt;b&gt;Queue events for&lt;br&gt;later upload&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:16px&quot; color=&quot;#607086&quot;&gt;ADC-FR-008; US-ADC-06&lt;/font&gt;" style="ellipse;html=1;whiteSpace=wrap;fillColor=#edf5f0;strokeColor=#243246;strokeWidth=2;fontSize=22;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="955.0" y="889.0" width="330" height="112" />
+        </mxCell>
+        <mxCell id="view-0-sync" value="&lt;b&gt;Synchronize buffered events&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:16px&quot; color=&quot;#607086&quot;&gt;ADC-FR-008&lt;/font&gt;" style="ellipse;html=1;whiteSpace=wrap;fillColor=#edf5f0;strokeColor=#243246;strokeWidth=2;fontSize=22;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="955.0" y="1104.0" width="330" height="112" />
+        </mxCell>
+        <mxCell id="view-0-nurse" value="Nurse" style="shape=umlActor;html=0;verticalLabelPosition=bottom;verticalAlign=top;fillColor=none;strokeWidth=2;fontSize=22;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="97" y="238.0" width="76" height="104" />
+        </mxCell>
+        <mxCell id="view-0-pharmacy" value="Pharmacy&#10;Technician" style="shape=umlActor;html=0;verticalLabelPosition=bottom;verticalAlign=top;fillColor=none;strokeWidth=2;fontSize=22;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="97" y="453.0" width="76" height="104" />
+        </mxCell>
+        <mxCell id="view-0-maintenance" value="Maintenance&#10;Technician" style="shape=umlActor;html=0;verticalLabelPosition=bottom;verticalAlign=top;fillColor=none;strokeWidth=2;fontSize=22;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="97" y="738.0" width="76" height="104" />
+        </mxCell>
+        <mxCell id="view-0-hardware" value="&lt;&lt;external system&gt;&gt;&#10;Cabinet hardware" style="rounded=0;html=0;whiteSpace=wrap;fillColor=#eef3fa;strokeColor=#243246;fontSize=21;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1710" y="875.0" width="240" height="100" />
+        </mxCell>
+        <mxCell id="view-0-hms" value="&lt;&lt;external system&gt;&gt;&#10;Hospital Monitoring&#10;System (HMS)" style="rounded=0;html=0;whiteSpace=wrap;fillColor=#eef3fa;strokeColor=#243246;fontSize=21;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1710" y="1110.0" width="240" height="100" />
+        </mxCell>
+        <mxCell id="view-0-edge-0" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=none;exitX=1.0;exitY=0.5961538461538461;exitPerimeter=0;entryX=0.0;entryY=0.5;entryPerimeter=0;" edge="1" parent="1" source="view-0-nurse" target="view-0-dispense" data-source="view-0-nurse" data-target="view-0-dispense" data-relation="association">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="173" y="300.0" />
+            <mxPoint as="targetPoint" x="395" y="300.0" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-0-edge-1" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=none;exitX=1.0;exitY=0.5961538461538461;exitPerimeter=0;entryX=0.0;entryY=0.5;entryPerimeter=0;" edge="1" parent="1" source="view-0-pharmacy" target="view-0-restock" data-source="view-0-pharmacy" data-target="view-0-restock" data-relation="association">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="173" y="515.0" />
+            <mxPoint as="targetPoint" x="395" y="515.0" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-0-edge-2" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=none;exitX=1.0;exitY=0.5961538461538461;exitPerimeter=0;entryX=0.0;entryY=0.5;entryPerimeter=0;" edge="1" parent="1" source="view-0-maintenance" target="view-0-mode" data-source="view-0-maintenance" data-target="view-0-mode" data-relation="association">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="173" y="800.0" />
+            <mxPoint as="targetPoint" x="395" y="730.0" />
+            <Array as="points">
+              <mxPoint x="245" y="800.0" />
+              <mxPoint x="245" y="730.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-0-edge-3" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=none;exitX=1.0;exitY=0.5961538461538461;exitPerimeter=0;entryX=0.0;entryY=0.5;entryPerimeter=0;" edge="1" parent="1" source="view-0-maintenance" target="view-0-fault" data-source="view-0-maintenance" data-target="view-0-fault" data-relation="association">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="173" y="800.0" />
+            <mxPoint as="targetPoint" x="395" y="945.0" />
+            <Array as="points">
+              <mxPoint x="260" y="800.0" />
+              <mxPoint x="260" y="945.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-0-edge-4" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=none;exitX=0.0;exitY=0.5;exitPerimeter=0;entryX=1.0;entryY=0.5;entryPerimeter=0;" edge="1" parent="1" source="view-0-hardware" target="view-0-fault" data-source="view-0-hardware" data-target="view-0-fault" data-relation="association">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="1710" y="925.0" />
+            <mxPoint as="targetPoint" x="725" y="945.0" />
+            <Array as="points">
+              <mxPoint x="1685" y="925.0" />
+              <mxPoint x="1685" y="850.0" />
+              <mxPoint x="800" y="850.0" />
+              <mxPoint x="800" y="945.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-0-edge-5" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=none;exitX=0.0;exitY=0.5;exitPerimeter=0;entryX=0.5;entryY=1.0;entryPerimeter=0;" edge="1" parent="1" source="view-0-hms" target="view-0-exchange" data-source="view-0-hms" data-target="view-0-exchange" data-relation="association">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="1710" y="1160.0" />
+            <mxPoint as="targetPoint" x="560" y="1216.0" />
+            <Array as="points">
+              <mxPoint x="1660" y="1160.0" />
+              <mxPoint x="1660" y="1250.0" />
+              <mxPoint x="560" y="1250.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-0-edge-6" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=none;exitX=0.0;exitY=0.5;exitPerimeter=0;entryX=1.0;entryY=0.5;entryPerimeter=0;" edge="1" parent="1" source="view-0-hms" target="view-0-sync" data-source="view-0-hms" data-target="view-0-sync" data-relation="association">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="1710" y="1160.0" />
+            <mxPoint as="targetPoint" x="1285" y="1160.0" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-0-edge-7" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=open;endFill=0;dashed=1;dashPattern=9 6;exitX=1.0;exitY=0.5;exitPerimeter=0;entryX=0.0;entryY=0.5;entryPerimeter=0;" edge="1" parent="1" source="view-0-dispense" target="view-0-verify" data-source="view-0-dispense" data-target="view-0-verify" data-relation="include">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="725" y="300.0" />
+            <mxPoint as="targetPoint" x="955" y="300.0" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-0-edge-label-7-0" value="&lt;&lt;include&gt;&gt;" style="text;html=0;align=center;fillColor=#FFFFFF;fontSize=19;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="777.5" y="257.0" width="125" height="27" />
+        </mxCell>
+        <mxCell id="view-0-edge-8" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=open;endFill=0;dashed=1;dashPattern=9 6;exitX=0.7424242424242424;exitY=0.0625;exitPerimeter=0;entryX=0.3333333333333333;entryY=0.9732142857142857;entryPerimeter=0;" edge="1" parent="1" source="view-0-restock" target="view-0-verify" data-source="view-0-restock" data-target="view-0-verify" data-relation="include">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="640" y="466.0" />
+            <mxPoint as="targetPoint" x="1065" y="353.0" />
+            <Array as="points">
+              <mxPoint x="640" y="385.0" />
+              <mxPoint x="1065" y="385.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-0-edge-label-8-0" value="&lt;&lt;include&gt;&gt;" style="text;html=0;align=center;fillColor=#FFFFFF;fontSize=19;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="717.5" y="347.0" width="125" height="27" />
+        </mxCell>
+        <mxCell id="view-0-edge-9" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=open;endFill=0;dashed=1;dashPattern=9 6;exitX=0.7424242424242424;exitY=0.9375;exitPerimeter=0;entryX=0.5;entryY=0.0;entryPerimeter=0;" edge="1" parent="1" source="view-0-dispense" target="view-0-inventory" data-source="view-0-dispense" data-target="view-0-inventory" data-relation="include">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="640" y="349.0" />
+            <mxPoint as="targetPoint" x="1120" y="459.0" />
+            <Array as="points">
+              <mxPoint x="640" y="414.0" />
+              <mxPoint x="1120" y="414.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-0-edge-label-9-0" value="&lt;&lt;include&gt;&gt;" style="text;html=0;align=center;fillColor=#FFFFFF;fontSize=19;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="932.5" y="377.0" width="125" height="27" />
+        </mxCell>
+        <mxCell id="view-0-edge-10" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=open;endFill=0;dashed=1;dashPattern=9 6;exitX=1.0;exitY=0.5;exitPerimeter=0;entryX=0.0;entryY=0.5;entryPerimeter=0;" edge="1" parent="1" source="view-0-restock" target="view-0-inventory" data-source="view-0-restock" data-target="view-0-inventory" data-relation="include">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="725" y="515.0" />
+            <mxPoint as="targetPoint" x="955" y="515.0" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-0-edge-label-10-0" value="&lt;&lt;include&gt;&gt;" style="text;html=0;align=center;fillColor=#FFFFFF;fontSize=19;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="777.5" y="472.0" width="125" height="27" />
+        </mxCell>
+        <mxCell id="view-0-edge-11" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=open;endFill=0;dashed=1;dashPattern=9 6;exitX=1.0;exitY=0.5;exitPerimeter=0;entryX=0.07272727272727272;entryY=0.7589285714285714;entryPerimeter=0;" edge="1" parent="1" source="view-0-mode" target="view-0-verify" data-source="view-0-mode" data-target="view-0-verify" data-relation="include">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="725" y="730.0" />
+            <mxPoint as="targetPoint" x="979" y="329.0" />
+            <Array as="points">
+              <mxPoint x="835" y="730.0" />
+              <mxPoint x="835" y="345.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-0-edge-label-11-0" value="&lt;&lt;include&gt;&gt;" style="text;html=0;align=center;fillColor=#FFFFFF;fontSize=19;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="783.5" y="595.0" width="125" height="27" />
+        </mxCell>
+        <mxCell id="view-0-edge-12" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=open;endFill=0;dashed=1;dashPattern=9 6;exitX=1.0;exitY=0.5;exitPerimeter=0;entryX=0.0;entryY=0.5;entryPerimeter=0;" edge="1" parent="1" source="view-0-mode" target="view-0-log" data-source="view-0-mode" data-target="view-0-log" data-relation="include">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="725" y="730.0" />
+            <mxPoint as="targetPoint" x="955" y="730.0" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-0-edge-label-12-0" value="&lt;&lt;include&gt;&gt;" style="text;html=0;align=center;fillColor=#FFFFFF;fontSize=19;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="832.5" y="687.0" width="125" height="27" />
+        </mxCell>
+        <mxCell id="view-0-edge-13" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=open;endFill=0;dashed=1;dashPattern=9 6;exitX=1.0;exitY=0.5;exitPerimeter=0;entryX=1.0;entryY=0.5;entryPerimeter=0;" edge="1" parent="1" source="view-0-verify" target="view-0-log" data-source="view-0-verify" data-target="view-0-log" data-relation="include">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="1285" y="300.0" />
+            <mxPoint as="targetPoint" x="1285" y="730.0" />
+            <Array as="points">
+              <mxPoint x="1460" y="300.0" />
+              <mxPoint x="1460" y="730.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-0-edge-label-13-0" value="&lt;&lt;include&gt;&gt;" style="text;html=0;align=center;fillColor=#FFFFFF;fontSize=19;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1397.5" y="630.0" width="125" height="27" />
+        </mxCell>
+        <mxCell id="view-0-edge-14" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=open;endFill=0;dashed=1;dashPattern=9 6;exitX=0.5;exitY=1.0;exitPerimeter=0;entryX=0.5;entryY=0.0;entryPerimeter=0;" edge="1" parent="1" source="view-0-inventory" target="view-0-log" data-source="view-0-inventory" data-target="view-0-log" data-relation="include">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="1120" y="571.0" />
+            <mxPoint as="targetPoint" x="1120" y="674.0" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-0-edge-label-14-0" value="&lt;&lt;include&gt;&gt;" style="text;html=0;align=center;fillColor=#FFFFFF;fontSize=19;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1137.5" y="605.0" width="125" height="27" />
+        </mxCell>
+        <mxCell id="view-0-edge-15" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=open;endFill=0;dashed=1;dashPattern=9 6;exitX=0.8484848484848485;exitY=0.14285714285714285;exitPerimeter=0;entryX=0.15151515151515152;entryY=0.8571428571428571;entryPerimeter=0;" edge="1" parent="1" source="view-0-fault" target="view-0-log" data-source="view-0-fault" data-target="view-0-log" data-relation="include">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="675" y="905.0" />
+            <mxPoint as="targetPoint" x="1005" y="770.0" />
+            <Array as="points">
+              <mxPoint x="925" y="795.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-0-edge-label-15-0" value="&lt;&lt;include&gt;&gt;" style="text;html=0;align=center;fillColor=#FFFFFF;fontSize=19;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="752.5" y="833.0" width="125" height="27" />
+        </mxCell>
+        <mxCell id="view-0-edge-16" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=open;endFill=0;dashed=1;dashPattern=9 6;exitX=0.5;exitY=0.0;exitPerimeter=0;entryX=0.5;entryY=1.0;entryPerimeter=0;" edge="1" parent="1" source="view-0-buffer" target="view-0-log" data-source="view-0-buffer" data-target="view-0-log" data-relation="extend">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="1120" y="889.0" />
+            <mxPoint as="targetPoint" x="1120" y="786.0" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-0-edge-label-16-0" value="&lt;&lt;extend&gt;&gt;" style="text;html=0;align=center;fillColor=#FFFFFF;fontSize=19;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1197.5" y="815.0" width="125" height="27" />
+        </mxCell>
+        <mxCell id="view-0-edge-label-16-1" value="[HMS unavailable]" style="text;html=0;align=center;fillColor=#FFFFFF;fontSize=19;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1175.4052734375" y="839.0" width="169.189453125" height="27" />
+        </mxCell>
+        <mxCell id="view-0-edge-17" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=open;endFill=0;dashed=1;dashPattern=9 6;exitX=0.0;exitY=0.5;exitPerimeter=0;entryX=1.0;entryY=0.5;entryPerimeter=0;" edge="1" parent="1" source="view-0-sync" target="view-0-exchange" data-source="view-0-sync" data-target="view-0-exchange" data-relation="extend">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="955" y="1160.0" />
+            <mxPoint as="targetPoint" x="725" y="1160.0" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-0-edge-label-17-0" value="&lt;&lt;extend&gt;&gt;" style="text;html=0;align=center;fillColor=#FFFFFF;fontSize=19;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="777.5" y="1087.0" width="125" height="27" />
+        </mxCell>
+        <mxCell id="view-0-edge-label-17-1" value="[reconnected and" style="text;html=0;align=center;fillColor=#FFFFFF;fontSize=19;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="759.083740234375" y="1111.0" width="161.83251953125" height="27" />
+        </mxCell>
+        <mxCell id="view-0-edge-label-17-2" value="events queued]" style="text;html=0;align=center;fillColor=#FFFFFF;fontSize=19;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="767.53076171875" y="1135.0" width="144.9384765625" height="27" />
+        </mxCell>
+        <mxCell id="view-0-note-0" value="Includes are required behaviour; inventory changes occur only for valid, completed transactions." style="text;html=0;align=left;fontSize=21;fontColor=#607086;fontFamily=Arial;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="65" y="1300.0" width="1850" height="30" />
+        </mxCell>
+        <mxCell id="view-0-note-1" value="Extensions: queue events while HMS is unavailable; synchronize after reconnection when events are queued." style="text;html=0;align=left;fontSize=21;fontColor=#607086;fontFamily=Arial;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="65" y="1331.0" width="1850" height="30" />
+        </mxCell>
+        <mxCell id="view-0-note-2" value="Record operational event covers authentication, drawer activity, stock changes and detected faults. HMS is external to this view." style="text;html=0;align=left;fontSize=21;fontColor=#607086;fontFamily=Arial;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="65" y="1362.0" width="1850" height="30" />
+        </mxCell>
+        <mxCell id="view-0-legend" value="Solid line: actor participation | &lt;&lt;include&gt;&gt;: base -&gt; required use case | &lt;&lt;extend&gt;&gt;: conditional use case -&gt; base" style="text;html=0;align=left;fontSize=19;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="65" y="1400.0" width="1820" height="35" />
+        </mxCell>
+        <mxCell id="view-1-boundary" value="" style="rounded=0;fillColor=#FFFFFF;strokeColor=#243246;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="320" y="1600.0" width="1335" height="1130" />
+        </mxCell>
+        <mxCell id="view-1-title" value="Hospital Monitoring System - Use Cases" style="text;html=0;align=left;fontSize=36;fontStyle=1;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="65" y="1480.0" width="1850" height="50" />
+        </mxCell>
+        <mxCell id="view-1-subtitle" value="Section 6.2 | Dashboards, inventory reports, history, access control, alarms, schedules and cabinet recovery" style="text;html=0;align=left;fontSize=23;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="65" y="1530.0" width="1850" height="40" />
+        </mxCell>
+        <mxCell id="view-1-boundary-title" value="Hospital Monitoring System (HMS)" style="text;html=0;align=left;fontSize=24;fontStyle=1;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="340" y="1605.0" width="1100" height="35" />
+        </mxCell>
+        <mxCell id="view-1-dashboard" value="&lt;b&gt;View cabinet dashboard&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:16px&quot; color=&quot;#607086&quot;&gt;HMS-FR-002, HMS-FR-003&lt;/font&gt;" style="ellipse;html=1;whiteSpace=wrap;fillColor=#f1eef8;strokeColor=#243246;strokeWidth=2;fontSize=22;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="375.0" y="1694.0" width="330" height="112" />
+        </mxCell>
+        <mxCell id="view-1-report" value="&lt;b&gt;Generate inventory report&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:16px&quot; color=&quot;#607086&quot;&gt;HMS-FR-001; US-HMS-03&lt;/font&gt;" style="ellipse;html=1;whiteSpace=wrap;fillColor=#f1eef8;strokeColor=#243246;strokeWidth=2;fontSize=22;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="375.0" y="1909.0" width="330" height="112" />
+        </mxCell>
+        <mxCell id="view-1-history" value="&lt;b&gt;Retrieve historical records&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:16px&quot; color=&quot;#607086&quot;&gt;HMS-FR-005; US-HMS-04&lt;/font&gt;" style="ellipse;html=1;whiteSpace=wrap;fillColor=#f1eef8;strokeColor=#243246;strokeWidth=2;fontSize=22;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="375.0" y="2124.0" width="330" height="112" />
+        </mxCell>
+        <mxCell id="view-1-accounts" value="&lt;b&gt;Manage accounts&lt;br&gt;and permissions&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:16px&quot; color=&quot;#607086&quot;&gt;HMS-FR-008; US-HMS-07&lt;/font&gt;" style="ellipse;html=1;whiteSpace=wrap;fillColor=#f1eef8;strokeColor=#243246;strokeWidth=2;fontSize=22;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="375.0" y="2339.0" width="330" height="112" />
+        </mxCell>
+        <mxCell id="view-1-schedule" value="&lt;b&gt;Maintain medication&lt;br&gt;schedules&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:16px&quot; color=&quot;#607086&quot;&gt;HMS-FR-009; assumption A-07&lt;/font&gt;" style="ellipse;html=1;whiteSpace=wrap;fillColor=#f1eef8;strokeColor=#243246;strokeWidth=2;fontSize=22;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="375.0" y="2554.0" width="330" height="112" />
+        </mxCell>
+        <mxCell id="view-1-alarms" value="&lt;b&gt;Display prioritized alarms&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:16px&quot; color=&quot;#607086&quot;&gt;HMS-FR-004; US-HMS-02&lt;/font&gt;" style="ellipse;html=1;whiteSpace=wrap;fillColor=#f1eef8;strokeColor=#243246;strokeWidth=2;fontSize=22;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="895.0" y="1694.0" width="310" height="112" />
+        </mxCell>
+        <mxCell id="view-1-receive" value="&lt;b&gt;Receive ADC&lt;br&gt;operational data&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:16px&quot; color=&quot;#607086&quot;&gt;HMS-FR-002, HMS-FR-003&lt;/font&gt;" style="ellipse;html=1;whiteSpace=wrap;fillColor=#f1eef8;strokeColor=#243246;strokeWidth=2;fontSize=22;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="895.0" y="1909.0" width="310" height="112" />
+        </mxCell>
+        <mxCell id="view-1-health" value="&lt;b&gt;Monitor cabinet health&lt;br&gt;and flag offline units&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:16px&quot; color=&quot;#607086&quot;&gt;HMS-FR-006; US-HMS-05&lt;/font&gt;" style="ellipse;html=1;whiteSpace=wrap;fillColor=#f1eef8;strokeColor=#243246;strokeWidth=2;fontSize=22;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="895.0" y="2124.0" width="310" height="112" />
+        </mxCell>
+        <mxCell id="view-1-track" value="&lt;b&gt;Track medication&lt;br&gt;schedules&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:16px&quot; color=&quot;#607086&quot;&gt;HMS-FR-009; US-HMS-08&lt;/font&gt;" style="ellipse;html=1;whiteSpace=wrap;fillColor=#f1eef8;strokeColor=#243246;strokeWidth=2;fontSize=22;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="895.0" y="2339.0" width="310" height="112" />
+        </mxCell>
+        <mxCell id="view-1-sync" value="&lt;b&gt;Synchronize buffered logs&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:16px&quot; color=&quot;#607086&quot;&gt;ADC-FR-008; US-HMS-06&lt;/font&gt;" style="ellipse;html=1;whiteSpace=wrap;fillColor=#f1eef8;strokeColor=#243246;strokeWidth=2;fontSize=22;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="895.0" y="2554.0" width="310" height="112" />
+        </mxCell>
+        <mxCell id="view-1-permissions" value="&lt;b&gt;Verify HMS&lt;br&gt;access permission&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:16px&quot; color=&quot;#607086&quot;&gt;HMS-FR-008&lt;/font&gt;" style="ellipse;html=1;whiteSpace=wrap;fillColor=#f1eef8;strokeColor=#243246;strokeWidth=2;fontSize=22;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1330.0" y="1694.0" width="290" height="112" />
+        </mxCell>
+        <mxCell id="view-1-store" value="&lt;b&gt;Store operational&lt;br&gt;records&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:16px&quot; color=&quot;#607086&quot;&gt;HMS-FR-003&lt;/font&gt;" style="ellipse;html=1;whiteSpace=wrap;fillColor=#f1eef8;strokeColor=#243246;strokeWidth=2;fontSize=22;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1330.0" y="1909.0" width="290" height="112" />
+        </mxCell>
+        <mxCell id="view-1-stale" value="&lt;b&gt;Mark report data&lt;br&gt;as stale&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:16px&quot; color=&quot;#607086&quot;&gt;US-HMS-03&lt;/font&gt;" style="ellipse;html=1;whiteSpace=wrap;fillColor=#f1eef8;strokeColor=#243246;strokeWidth=2;fontSize=22;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1330.0" y="2124.0" width="290" height="112" />
+        </mxCell>
+        <mxCell id="view-1-missed" value="&lt;b&gt;Raise missed-dose&lt;br&gt;alert&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:16px&quot; color=&quot;#607086&quot;&gt;HMS-FR-009&lt;/font&gt;" style="ellipse;html=1;whiteSpace=wrap;fillColor=#f1eef8;strokeColor=#243246;strokeWidth=2;fontSize=22;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1330.0" y="2339.0" width="290" height="112" />
+        </mxCell>
+        <mxCell id="view-1-reconnect" value="&lt;b&gt;Reconnect and&lt;br&gt;diagnose ADC&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:16px&quot; color=&quot;#607086&quot;&gt;HMS-FR-007; US-HMS-06&lt;/font&gt;" style="ellipse;html=1;whiteSpace=wrap;fillColor=#f1eef8;strokeColor=#243246;strokeWidth=2;fontSize=22;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1330.0" y="2554.0" width="290" height="112" />
+        </mxCell>
+        <mxCell id="view-1-nurse" value="Nurse" style="shape=umlActor;html=0;verticalLabelPosition=bottom;verticalAlign=top;fillColor=none;strokeWidth=2;fontSize=22;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="97" y="1688.0" width="76" height="104" />
+        </mxCell>
+        <mxCell id="view-1-pharmacist" value="Pharmacist" style="shape=umlActor;html=0;verticalLabelPosition=bottom;verticalAlign=top;fillColor=none;strokeWidth=2;fontSize=22;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="97" y="2018.0" width="76" height="104" />
+        </mxCell>
+        <mxCell id="view-1-admin" value="Administrator /&#10;IT Admin" style="shape=umlActor;html=0;verticalLabelPosition=bottom;verticalAlign=top;fillColor=none;strokeWidth=2;fontSize=22;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="97" y="2333.0" width="76" height="104" />
+        </mxCell>
+        <mxCell id="view-1-adc" value="&lt;&lt;external system&gt;&gt;&#10;ADC units" style="rounded=0;html=0;whiteSpace=wrap;fillColor=#eef3fa;strokeColor=#243246;fontSize=21;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1710" y="2050.0" width="240" height="100" />
+        </mxCell>
+        <mxCell id="view-1-edge-0" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=none;exitX=1.0;exitY=0.5961538461538461;exitPerimeter=0;entryX=0.0;entryY=0.5;entryPerimeter=0;" edge="1" parent="1" source="view-1-nurse" target="view-1-dashboard" data-source="view-1-nurse" data-target="view-1-dashboard" data-relation="association">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="173" y="1750.0" />
+            <mxPoint as="targetPoint" x="375" y="1750.0" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-1-edge-1" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=none;exitX=1.0;exitY=0.5961538461538461;exitPerimeter=0;entryX=0.5;entryY=0.0;entryPerimeter=0;" edge="1" parent="1" source="view-1-nurse" target="view-1-alarms" data-source="view-1-nurse" data-target="view-1-alarms" data-relation="association">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="173" y="1750.0" />
+            <mxPoint as="targetPoint" x="1050" y="1694.0" />
+            <Array as="points">
+              <mxPoint x="255" y="1750.0" />
+              <mxPoint x="255" y="1662.0" />
+              <mxPoint x="1050" y="1662.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-1-edge-2" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=none;exitX=1.0;exitY=0.5961538461538461;exitPerimeter=0;entryX=0.0;entryY=0.5;entryPerimeter=0;" edge="1" parent="1" source="view-1-nurse" target="view-1-schedule" data-source="view-1-nurse" data-target="view-1-schedule" data-relation="association">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="173" y="1750.0" />
+            <mxPoint as="targetPoint" x="375" y="2610.0" />
+            <Array as="points">
+              <mxPoint x="225" y="1750.0" />
+              <mxPoint x="225" y="2610.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-1-edge-3" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=none;exitX=1.0;exitY=0.5961538461538461;exitPerimeter=0;entryX=0.5;entryY=1.0;entryPerimeter=0;" edge="1" parent="1" source="view-1-nurse" target="view-1-track" data-source="view-1-nurse" data-target="view-1-track" data-relation="association">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="173" y="1750.0" />
+            <mxPoint as="targetPoint" x="1050" y="2451.0" />
+            <Array as="points">
+              <mxPoint x="225" y="1750.0" />
+              <mxPoint x="225" y="2510.0" />
+              <mxPoint x="1050" y="2510.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-1-edge-4" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=none;exitX=1.0;exitY=0.5961538461538461;exitPerimeter=0;entryX=0.0;entryY=0.5;entryPerimeter=0;" edge="1" parent="1" source="view-1-pharmacist" target="view-1-report" data-source="view-1-pharmacist" data-target="view-1-report" data-relation="association">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="173" y="2080.0" />
+            <mxPoint as="targetPoint" x="375" y="1965.0" />
+            <Array as="points">
+              <mxPoint x="280" y="2080.0" />
+              <mxPoint x="280" y="1965.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-1-edge-5" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=none;exitX=1.0;exitY=0.5961538461538461;exitPerimeter=0;entryX=0.0;entryY=0.5;entryPerimeter=0;" edge="1" parent="1" source="view-1-pharmacist" target="view-1-history" data-source="view-1-pharmacist" data-target="view-1-history" data-relation="association">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="173" y="2080.0" />
+            <mxPoint as="targetPoint" x="375" y="2180.0" />
+            <Array as="points">
+              <mxPoint x="295" y="2080.0" />
+              <mxPoint x="295" y="2180.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-1-edge-6" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=none;exitX=1.0;exitY=0.5961538461538461;exitPerimeter=0;entryX=0.0;entryY=0.5;entryPerimeter=0;" edge="1" parent="1" source="view-1-admin" target="view-1-accounts" data-source="view-1-admin" data-target="view-1-accounts" data-relation="association">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="173" y="2395.0" />
+            <mxPoint as="targetPoint" x="375" y="2395.0" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-1-edge-7" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=none;exitX=1.0;exitY=0.5961538461538461;exitPerimeter=0;entryX=0.5;entryY=1.0;entryPerimeter=0;" edge="1" parent="1" source="view-1-admin" target="view-1-health" data-source="view-1-admin" data-target="view-1-health" data-relation="association">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="173" y="2395.0" />
+            <mxPoint as="targetPoint" x="1050" y="2236.0" />
+            <Array as="points">
+              <mxPoint x="275" y="2395.0" />
+              <mxPoint x="275" y="2295.0" />
+              <mxPoint x="1050" y="2295.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-1-edge-8" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=none;exitX=1.0;exitY=0.5961538461538461;exitPerimeter=0;entryX=0.5;entryY=1.0;entryPerimeter=0;" edge="1" parent="1" source="view-1-admin" target="view-1-reconnect" data-source="view-1-admin" data-target="view-1-reconnect" data-relation="association">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="173" y="2395.0" />
+            <mxPoint as="targetPoint" x="1475" y="2666.0" />
+            <Array as="points">
+              <mxPoint x="250" y="2395.0" />
+              <mxPoint x="250" y="2700.0" />
+              <mxPoint x="1475" y="2700.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-1-edge-9" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=none;exitX=0.0;exitY=0.5;exitPerimeter=0;entryX=0.5;entryY=1.0;entryPerimeter=0;" edge="1" parent="1" source="view-1-adc" target="view-1-receive" data-source="view-1-adc" data-target="view-1-receive" data-relation="association">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="1710" y="2100.0" />
+            <mxPoint as="targetPoint" x="1050" y="2021.0" />
+            <Array as="points">
+              <mxPoint x="1675" y="2100.0" />
+              <mxPoint x="1675" y="2050.0" />
+              <mxPoint x="1050" y="2050.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-1-edge-10" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=none;exitX=0.0;exitY=0.5;exitPerimeter=0;entryX=1.0;entryY=0.5;entryPerimeter=0;" edge="1" parent="1" source="view-1-adc" target="view-1-reconnect" data-source="view-1-adc" data-target="view-1-reconnect" data-relation="association">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="1710" y="2100.0" />
+            <mxPoint as="targetPoint" x="1620" y="2610.0" />
+            <Array as="points">
+              <mxPoint x="1695" y="2100.0" />
+              <mxPoint x="1695" y="2610.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-1-edge-11" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=open;endFill=0;dashed=1;dashPattern=9 6;exitX=1.0;exitY=0.5;exitPerimeter=0;entryX=0.5;entryY=0.0;entryPerimeter=0;" edge="1" parent="1" source="view-1-report" target="view-1-permissions" data-source="view-1-report" data-target="view-1-permissions" data-relation="include">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="705" y="1965.0" />
+            <mxPoint as="targetPoint" x="1475" y="1694.0" />
+            <Array as="points">
+              <mxPoint x="790" y="1965.0" />
+              <mxPoint x="790" y="1670.0" />
+              <mxPoint x="1475" y="1670.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-1-edge-label-11-0" value="&lt;&lt;include&gt;&gt;" style="text;html=0;align=center;fillColor=#FFFFFF;fontSize=19;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1207.5" y="1633.0" width="125" height="27" />
+        </mxCell>
+        <mxCell id="view-1-edge-12" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=open;endFill=0;dashed=1;dashPattern=9 6;exitX=1.0;exitY=0.5;exitPerimeter=0;entryX=0.7068965517241379;entryY=0.044642857142857144;entryPerimeter=0;" edge="1" parent="1" source="view-1-history" target="view-1-permissions" data-source="view-1-history" data-target="view-1-permissions" data-relation="include">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="705" y="2180.0" />
+            <mxPoint as="targetPoint" x="1535" y="1699.0" />
+            <Array as="points">
+              <mxPoint x="815" y="2180.0" />
+              <mxPoint x="815" y="1645.0" />
+              <mxPoint x="1535" y="1645.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-1-edge-label-12-0" value="&lt;&lt;include&gt;&gt;" style="text;html=0;align=center;fillColor=#FFFFFF;fontSize=19;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1207.5" y="1608.0" width="125" height="27" />
+        </mxCell>
+        <mxCell id="view-1-edge-13" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=open;endFill=0;dashed=1;dashPattern=9 6;exitX=1.0;exitY=0.5;exitPerimeter=0;entryX=0.0;entryY=0.5;entryPerimeter=0;" edge="1" parent="1" source="view-1-receive" target="view-1-store" data-source="view-1-receive" data-target="view-1-store" data-relation="include">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="1205" y="1965.0" />
+            <mxPoint as="targetPoint" x="1330" y="1965.0" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-1-edge-label-13-0" value="&lt;&lt;include&gt;&gt;" style="text;html=0;align=center;fillColor=#FFFFFF;fontSize=19;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1204.5" y="1923.0" width="125" height="27" />
+        </mxCell>
+        <mxCell id="view-1-edge-14" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=open;endFill=0;dashed=1;dashPattern=9 6;exitX=0.5;exitY=1.0;exitPerimeter=0;entryX=0.5;entryY=0.0;entryPerimeter=0;" edge="1" parent="1" source="view-1-alarms" target="view-1-receive" data-source="view-1-alarms" data-target="view-1-receive" data-relation="extend">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="1050" y="1806.0" />
+            <mxPoint as="targetPoint" x="1050" y="1909.0" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-1-edge-label-14-0" value="&lt;&lt;extend&gt;&gt;" style="text;html=0;align=center;fillColor=#FFFFFF;fontSize=19;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1102.5" y="1839.0" width="125" height="27" />
+        </mxCell>
+        <mxCell id="view-1-edge-label-14-1" value="[alarm payload]" style="text;html=0;align=center;fillColor=#FFFFFF;fontSize=19;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1092.54931640625" y="1863.0" width="144.9013671875" height="27" />
+        </mxCell>
+        <mxCell id="view-1-edge-15" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=open;endFill=0;dashed=1;dashPattern=9 6;exitX=0.5;exitY=0.0;exitPerimeter=0;entryX=0.5;entryY=1.0;entryPerimeter=0;" edge="1" parent="1" source="view-1-stale" target="view-1-report" data-source="view-1-stale" data-target="view-1-report" data-relation="extend">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="1475" y="2124.0" />
+            <mxPoint as="targetPoint" x="540" y="2021.0" />
+            <Array as="points">
+              <mxPoint x="1475" y="2085.0" />
+              <mxPoint x="540" y="2085.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-1-edge-label-15-0" value="&lt;&lt;extend&gt;&gt;  [one or more ADCs offline]" style="text;html=0;align=center;fillColor=#FFFFFF;fontSize=19;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="899.57080078125" y="2094.0" width="350.8583984375" height="27" />
+        </mxCell>
+        <mxCell id="view-1-edge-16" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=open;endFill=0;dashed=1;dashPattern=9 6;exitX=0.0;exitY=0.5;exitPerimeter=0;entryX=1.0;entryY=0.5;entryPerimeter=0;" edge="1" parent="1" source="view-1-missed" target="view-1-track" data-source="view-1-missed" data-target="view-1-track" data-relation="extend">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="1330" y="2395.0" />
+            <mxPoint as="targetPoint" x="1205" y="2395.0" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-1-edge-label-16-0" value="&lt;&lt;extend&gt;&gt;" style="text;html=0;align=center;fillColor=#FFFFFF;fontSize=19;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1204.5" y="2349.0" width="125" height="27" />
+        </mxCell>
+        <mxCell id="view-1-edge-17" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=open;endFill=0;dashed=1;dashPattern=9 6;exitX=0.3103448275862069;exitY=0.03571428571428571;exitPerimeter=0;entryX=1.0;entryY=0.5;entryPerimeter=0;" edge="1" parent="1" source="view-1-reconnect" target="view-1-health" data-source="view-1-reconnect" data-target="view-1-health" data-relation="extend">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="1420" y="2558.0" />
+            <mxPoint as="targetPoint" x="1205" y="2180.0" />
+            <Array as="points">
+              <mxPoint x="1270" y="2505.0" />
+              <mxPoint x="1270" y="2180.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-1-edge-label-17-0" value="&lt;&lt;extend&gt;&gt;" style="text;html=0;align=center;fillColor=#FFFFFF;fontSize=19;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1312.5" y="2265.0" width="125" height="27" />
+        </mxCell>
+        <mxCell id="view-1-edge-label-17-1" value="[offline / faulty]" style="text;html=0;align=center;fillColor=#FFFFFF;fontSize=19;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1306.246337890625" y="2289.0" width="137.50732421875" height="27" />
+        </mxCell>
+        <mxCell id="view-1-edge-18" style="edgeStyle=none;rounded=0;html=0;strokeColor=#243246;strokeWidth=2;endArrow=open;endFill=0;dashed=1;dashPattern=9 6;exitX=1.0;exitY=0.5;exitPerimeter=0;entryX=0.0;entryY=0.5;entryPerimeter=0;" edge="1" parent="1" source="view-1-sync" target="view-1-reconnect" data-source="view-1-sync" data-target="view-1-reconnect" data-relation="extend">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="1205" y="2610.0" />
+            <mxPoint as="targetPoint" x="1330" y="2610.0" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="view-1-edge-label-18-0" value="&lt;&lt;extend&gt;&gt;" style="text;html=0;align=center;fillColor=#FFFFFF;fontSize=19;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1204.5" y="2567.0" width="125" height="27" />
+        </mxCell>
+        <mxCell id="view-1-note-0" value="All human access requires HMS permission (HMS-FR-008); selected shared includes are shown to keep the view readable." style="text;html=0;align=left;fontSize=21;fontColor=#607086;fontFamily=Arial;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="65" y="2750.0" width="1850" height="30" />
+        </mxCell>
+        <mxCell id="view-1-note-1" value="Missed-dose extension: active schedule overdue, with no dispense evidence after any required offline reconciliation." style="text;html=0;align=left;fontSize=21;fontColor=#607086;fontFamily=Arial;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="65" y="2781.0" width="1850" height="30" />
+        </mxCell>
+        <mxCell id="view-1-note-2" value="Sync extension: connection restored with buffered logs. A dispense event does not establish medication administration." style="text;html=0;align=left;fontSize=21;fontColor=#607086;fontFamily=Arial;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="65" y="2812.0" width="1850" height="30" />
+        </mxCell>
+        <mxCell id="view-1-legend" value="Solid line: actor participation | &lt;&lt;include&gt;&gt;: base -&gt; required use case | &lt;&lt;extend&gt;&gt;: conditional use case -&gt; base" style="text;html=0;align=left;fontSize=19;fontFamily=Arial;fontColor=#243246;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="65" y="2850.0" width="1820" height="35" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
