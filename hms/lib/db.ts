@@ -19,7 +19,19 @@ const PRAGMAS: [name: string, value: string][] = [
   ["cache_size", "-64000"],
   ["temp_store", "MEMORY"],
   ["wal_autocheckpoint", "1000"],
+  // Makes INSERT OR REPLACE fire delete triggers, so it can't be used to
+  // overwrite a protected record (see section 20 below).
+  ["recursive_triggers", "ON"],
 ];
+
+// Tables of stored events and action logs. They can only be added to,
+// never changed or deleted (HMS-NFR-017); triggers enforce it.
+export const PROTECTED_TABLES = [
+  "received_messages",
+  "event_records",
+  "sync_batches",
+  "user_action_logs",
+] as const;
 
 async function createTables(db: Database): Promise<void> {
   // 1. Hospital wards
@@ -389,6 +401,22 @@ async function createTables(db: Database): Promise<void> {
     CREATE INDEX IF NOT EXISTS user_action_logs_by_action
         ON user_action_logs (action, occurred_at);
   `);
+
+  // 20. Stored events and action logs can't be edited or deleted
+  // (HMS-NFR-017). Every UPDATE or DELETE on them fails, whatever code or
+  // role tries it, so they are kept permanently (beyond the 2-year minimum).
+  for (const table of PROTECTED_TABLES) {
+    for (const operation of ["UPDATE", "DELETE"]) {
+      await db.exec(`
+        CREATE TRIGGER IF NOT EXISTS ${table}_no_${operation.toLowerCase()}
+        BEFORE ${operation} ON ${table}
+        BEGIN
+          SELECT RAISE(ABORT,
+            '${table} records cannot be edited or deleted (HMS-NFR-017)');
+        END;
+      `);
+    }
+  }
 }
 
 // Next.js loads this module separately for startup code and for routes, and

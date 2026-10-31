@@ -29,3 +29,8 @@ export const T_HMS_SESSION_SECONDS = 5 * 60;
 
 // Name of the cookie that holds the browser's session token.
 export const SESSION_COOKIE = "hms_session";
+
+// HMS-NFR-017: the minimum time stored events and action logs are kept.
+// The HMS never deletes them (database triggers block it), so in practice
+// they are kept permanently, which is longer than this minimum.
+export const RECORD_RETENTION_MIN_YEARS = 2;
