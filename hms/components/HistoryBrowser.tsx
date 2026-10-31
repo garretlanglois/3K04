@@ -64,7 +64,11 @@ export function HistoryBrowser({ options }: Props) {
       const body = await response.json().catch(() => null);
       if (response.ok && body) {
         setSearch({ status: "done", result: body as HistoryResult });
-      } else if (response.status === 400 && body?.error) {
+      } else if (
+        (response.status === 400 || response.status === 403) &&
+        body?.error
+      ) {
+        // Bad filters, or the role can't search: retrying won't help.
         setSearch({ status: "invalid", error: body.error });
       } else {
         setSearch({

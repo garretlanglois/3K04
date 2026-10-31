@@ -19,20 +19,8 @@ export type DemoAccount = {
   role: string;
 };
 
-// The HMS user types from the SRS stakeholders.
+// One per HMS user type, in the same order as conf/roles.ts.
 export const DEMO_ACCOUNTS: DemoAccount[] = [
-  {
-    label: "IT Admin",
-    username: "demo.itadmin",
-    password: "Demo-ITAdmin-2026",
-    role: "IT_ADMIN",
-  },
-  {
-    label: "Pharmacist",
-    username: "demo.pharmacist",
-    password: "Demo-Pharmacist-2026",
-    role: "PHARMACIST",
-  },
   {
     label: "Nurse",
     username: "demo.nurse",
@@ -44,6 +32,30 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
     username: "demo.chargenurse",
     password: "Demo-ChargeNurse-2026",
     role: "CHARGE_NURSE",
+  },
+  {
+    label: "Pharmacy Technician",
+    username: "demo.pharmtech",
+    password: "Demo-PharmTech-2026",
+    role: "PHARMACY_TECHNICIAN",
+  },
+  {
+    label: "Pharmacist",
+    username: "demo.pharmacist",
+    password: "Demo-Pharmacist-2026",
+    role: "PHARMACIST",
+  },
+  {
+    label: "Maintenance Technician",
+    username: "demo.maintenance",
+    password: "Demo-Maintenance-2026",
+    role: "MAINTENANCE_TECHNICIAN",
+  },
+  {
+    label: "IT Admin",
+    username: "demo.itadmin",
+    password: "Demo-ITAdmin-2026",
+    role: "IT_ADMIN",
   },
   {
     label: "Hospital Manager",

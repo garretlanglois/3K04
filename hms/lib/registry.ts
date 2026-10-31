@@ -11,12 +11,11 @@
  * refused and logged as ACCESS_DENIED.
  */
 
+import { roleCan } from "../conf/roles";
 import { nowSeconds } from "./adcProtocol";
 import { logAction, type SessionUser } from "./auth";
 import { getDb, withTransaction } from "./db";
-
-// The role allowed to edit the registry.
-export const REGISTRY_ROLE = "IT_ADMIN";
+import { requirePermission } from "./permissions";
 
 export type RegistryCabinet = {
   cabinetId: string;
@@ -33,8 +32,8 @@ export type Ward = { wardId: string; name: string };
 // A problem with the details given, such as a cabinet ID that's taken.
 export class RegistryError extends Error {}
 
-// The user's role may not edit the registry.
-export class AccessDeniedError extends Error {}
+// Raised when a role other than IT Admin tries an edit.
+export { AccessDeniedError } from "./permissions";
 
 // Cabinet IDs are also the ADCs' ZeroMQ routing IDs, so keep them plain.
 const CABINET_ID = /^[A-Za-z0-9._-]{1,64}$/;
@@ -43,8 +42,9 @@ const CABINET_ID = /^[A-Za-z0-9._-]{1,64}$/;
 // get no credential; this marks the column until it is.
 const NO_CREDENTIAL = "NONE";
 
+// Which roles may edit is set in conf/roles.ts (EDIT_REGISTRY).
 export function canEditRegistry(user: Pick<SessionUser, "role">): boolean {
-  return user.role === REGISTRY_ROLE;
+  return roleCan(user.role, "EDIT_REGISTRY");
 }
 
 // Every cabinet, active ones first, and every ward.
@@ -92,7 +92,7 @@ export async function registerCabinet(
   now: number = nowSeconds(),
 ): Promise<void> {
   const cabinetId = input.cabinetId.trim();
-  await requireEditor(user, "ADC_REGISTER", cabinetId, now);
+  await requireEditor(user, cabinetId, now);
   if (!CABINET_ID.test(cabinetId)) {
     throw new RegistryError(
       "Cabinet IDs must be 1 to 64 characters: letters, numbers, dots, dashes or underscores.",
@@ -141,7 +141,7 @@ export async function changeCabinetWard(
   input: { cabinetId: string; wardId?: string; newWardName?: string },
   now: number = nowSeconds(),
 ): Promise<void> {
-  await requireEditor(user, "ADC_EDIT", input.cabinetId, now);
+  await requireEditor(user, input.cabinetId, now);
 
   await withTransaction(async (db) => {
     const cabinet = await requireActive(db, input.cabinetId);
@@ -173,7 +173,7 @@ export async function retireCabinet(
   cabinetId: string,
   now: number = nowSeconds(),
 ): Promise<void> {
-  await requireEditor(user, "ADC_RETIRE", cabinetId, now);
+  await requireEditor(user, cabinetId, now);
 
   await withTransaction(async (db) => {
     await requireActive(db, cabinetId);
@@ -194,26 +194,18 @@ export async function retireCabinet(
   });
 }
 
-// Refuses (and logs) the edit unless the user is an IT Admin.
-async function requireEditor(
+// Refuses (and logs ACCESS_DENIED) unless the user's role may edit.
+function requireEditor(
   user: SessionUser,
-  requested: string,
   cabinetId: string,
   now: number,
 ): Promise<void> {
-  if (canEditRegistry(user)) return;
-  await withTransaction((db) =>
-    logAction(db, {
-      userId: user.userId,
-      action: "ACCESS_DENIED",
-      targetType: "CABINET",
-      targetId: cabinetId.trim().slice(0, 64) || undefined,
-      outcome: "DENIED",
-      details: { requested },
-      now,
-    }),
+  return requirePermission(
+    user,
+    "EDIT_REGISTRY",
+    { type: "CABINET", id: cabinetId },
+    now,
   );
-  throw new AccessDeniedError("Only IT Admins can edit the ADC registry.");
 }
 
 type Db = Parameters<Parameters<typeof withTransaction>[0]>[0];
