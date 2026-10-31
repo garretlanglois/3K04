@@ -1,3 +1,10 @@
+/**
+ * Author: Garret Langlois
+ * Last modified: 2026-10-31
+ * Purpose: Opens the SQLite database, applies connection settings, and creates
+ * all HMS tables if they don't already exist.
+ */
+
 import { Database, open } from "sqlite";
 import sqlite3 from "sqlite3";
 import { config } from "../conf/config";

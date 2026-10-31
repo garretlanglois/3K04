@@ -1,3 +1,10 @@
+/**
+ * Author: Garret Langlois
+ * Last modified: 2026-10-31
+ * Purpose: Runs once at server startup to create the HMS database and its
+ * tables before the app handles any requests.
+ */
+
 // Next.js calls register() once when the server starts, and waits for it
 // to finish before handling requests.
 export async function register() {

@@ -1,3 +1,10 @@
+/**
+ * Author: Garret Langlois
+ * Last modified: 2026-10-31
+ * Purpose: Root layout for every page. Loads the fonts and global styles,
+ * sets the page metadata, and renders the navbar above page content.
+ */
+
 import type { Metadata } from "next";
 import {
   Geist,

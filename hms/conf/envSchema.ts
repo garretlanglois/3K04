@@ -1,3 +1,9 @@
+/**
+ * Author: Garret Langlois
+ * Last modified: 2026-10-31
+ * Purpose: Defines and validates the environment variables the app reads.
+ */
+
 import { z } from "zod";
 
 export const EnvSchema = z.object({

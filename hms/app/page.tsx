@@ -1,3 +1,10 @@
+/**
+ * Author: Garret Langlois
+ * Last modified: 2026-10-31
+ * Purpose: Dashboard home page. Shows the status of each ADC and the list of
+ * active alarms (currently placeholder data).
+ */
+
 const alarms = [
   {
     id: 1,
