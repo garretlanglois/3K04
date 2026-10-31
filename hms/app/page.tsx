@@ -40,8 +40,8 @@ const adcs = [
 ];
 
 export default function DashboardPage() {
-  return ( 
-    <main aria-label="Dashboard" className="flex-1" >
+  return (
+    <main aria-label="Dashboard" className="flex-1">
       <div className="flex">
         <div className="flex-1 p-5">
           <h1>ADCs</h1>
