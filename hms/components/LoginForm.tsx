@@ -9,6 +9,7 @@
 
 import { useActionState } from "react";
 import { signIn, type SignInState } from "@/app/login/actions";
+import { RoleHelp } from "@/components/RoleHelp";
 import { Button } from "@/components/ui/button";
 
 const inputClass = "h-10 w-full border-2 border-black bg-white px-2 text-black";
@@ -28,7 +29,14 @@ export function LoginForm({
   );
 
   return (
-    <form action={formAction} className="flex w-80 flex-col gap-4">
+    <form
+      action={formAction}
+      aria-label="Sign in"
+      className="relative flex w-96 flex-col gap-4 border-2 border-black p-6 pt-12 shadow-lg"
+    >
+      <div className="absolute top-2 right-2">
+        <RoleHelp />
+      </div>
       {notice && !state.error && (
         <p
           role="status"

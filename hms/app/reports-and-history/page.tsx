@@ -9,6 +9,7 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { HistoryBrowser } from "@/components/HistoryBrowser";
+import { AccessDeniedError, requirePermission } from "@/lib/permissions";
 import { requireUser } from "@/lib/session";
 import {
   getHistoryFilterOptions,
@@ -29,8 +30,21 @@ export default function ReportsAndHistoryPage() {
 async function HistorySearch() {
   // Read the database on each request, not once at build time.
   await connection();
-  // Only signed-in users can search history.
-  await requireUser();
+  // Only signed-in users whose role may search history (HMS-FR-005).
+  const user = await requireUser();
+  try {
+    await requirePermission(user, "SEARCH_HISTORY", { type: "HISTORY" });
+  } catch (err) {
+    if (!(err instanceof AccessDeniedError)) throw err;
+    return (
+      <p
+        role="alert"
+        className="max-w-2xl border-2 border-black bg-red-100 p-4 font-semibold text-black"
+      >
+        {err.message}
+      </p>
+    );
+  }
 
   let options: HistoryFilterOptions | null;
   try {

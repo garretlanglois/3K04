@@ -9,6 +9,7 @@
 
 import Link from "next/link";
 import { signOut } from "@/app/login/actions";
+import { roleName } from "@/conf/roles";
 
 import {
   ChevronDownIcon,
@@ -118,9 +119,7 @@ export function Navbar({ user }: NavbarProps) {
                 <div className="text-base font-bold text-[#2653D8]">
                   {user.username}
                 </div>
-                <div className="text-sm font-light">
-                  {formatRole(user.role)}
-                </div>
+                <div className="text-sm font-light">{roleName(user.role)}</div>
               </div>
               <div className="relative w-14 aspect-square overflow-hidden rounded-xs">
                 <Image
@@ -167,21 +166,6 @@ export function Navbar({ user }: NavbarProps) {
       )}
     </header>
   );
-}
-
-// "IT_ADMIN" -> "It admin" would be wrong, so known roles get their names.
-const ROLE_NAMES: Record<string, string> = {
-  IT_ADMIN: "IT Admin",
-  PHARMACIST: "Pharmacist",
-  NURSE: "Nurse",
-  CHARGE_NURSE: "Charge Nurse",
-  HOSPITAL_MANAGER: "Hospital Manager",
-};
-
-function formatRole(role: string): string {
-  if (ROLE_NAMES[role]) return ROLE_NAMES[role];
-  const words = role.toLowerCase().replaceAll("_", " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 function formatClock(seconds: number): string {

@@ -4,6 +4,7 @@
  * Purpose: Reads the active alarms for the dashboard (HMS-FR-004). An
  * alarm is active until its condition clears or another alarm replaces it,
  * such as one NETWORK_OUTAGE alarm replacing each ADC_OFFLINE on a ward.
+ * Alarms from retired cabinets are not shown.
  */
 
 import { getDb } from "./db";
@@ -65,8 +66,11 @@ export async function getActiveAlarms(): Promise<{
     JOIN wards w ON w.ward_id = a.ward_id
     LEFT JOIN medications m ON m.medication_id = a.medication_id
     LEFT JOIN users u ON u.user_id = a.acknowledged_by
+    LEFT JOIN cabinets c ON c.cabinet_id = a.cabinet_id
     WHERE a.cleared_at IS NULL
       AND a.superseded_by_alarm_id IS NULL
+      -- Retired cabinets leave every list (HMS-FR-017).
+      AND (a.cabinet_id IS NULL OR c.is_active = 1)
     ORDER BY
       CASE a.severity
         WHEN 'CRITICAL' THEN 0

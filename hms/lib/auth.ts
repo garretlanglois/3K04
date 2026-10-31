@@ -309,11 +309,14 @@ function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
-async function logAction(
+// Adds an entry to the user action log (HMS-FR-019).
+export async function logAction(
   db: Database,
   entry: {
     userId?: string | null;
     attemptedUsername?: string;
+    // The cabinet the action was about, if any.
+    cabinetId?: string;
     action: string;
     targetType: string;
     targetId?: string;
@@ -324,11 +327,12 @@ async function logAction(
 ): Promise<void> {
   await db.run(
     `INSERT INTO user_action_logs
-       (user_id, attempted_username, action, target_type, target_id,
-        occurred_at, outcome, details_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+       (user_id, attempted_username, cabinet_id, action, target_type,
+        target_id, occurred_at, outcome, details_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     entry.userId ?? null,
     entry.attemptedUsername ?? null,
+    entry.cabinetId ?? null,
     entry.action,
     entry.targetType,
     entry.targetId ?? null,
