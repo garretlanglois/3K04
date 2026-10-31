@@ -349,6 +349,32 @@ async function createTables(db: Database): Promise<void> {
         )
     ) STRICT;
   `);
+
+  // 18. Indexes for history searches (HMS-FR-005). Every search has a date
+  // range, so each index ends with the time column.
+  await db.exec(`
+    CREATE INDEX IF NOT EXISTS event_records_by_time
+        ON event_records (occurred_at);
+    CREATE INDEX IF NOT EXISTS event_records_by_cabinet
+        ON event_records (cabinet_id, occurred_at);
+    CREATE INDEX IF NOT EXISTS event_records_by_medication
+        ON event_records (medication_id, occurred_at);
+    CREATE INDEX IF NOT EXISTS event_records_by_user
+        ON event_records (user_id, occurred_at);
+    CREATE INDEX IF NOT EXISTS event_records_by_type
+        ON event_records (event_type, occurred_at);
+
+    CREATE INDEX IF NOT EXISTS user_action_logs_by_time
+        ON user_action_logs (occurred_at);
+    CREATE INDEX IF NOT EXISTS user_action_logs_by_cabinet
+        ON user_action_logs (cabinet_id, occurred_at);
+    CREATE INDEX IF NOT EXISTS user_action_logs_by_medication
+        ON user_action_logs (medication_id, occurred_at);
+    CREATE INDEX IF NOT EXISTS user_action_logs_by_user
+        ON user_action_logs (user_id, occurred_at);
+    CREATE INDEX IF NOT EXISTS user_action_logs_by_action
+        ON user_action_logs (action, occurred_at);
+  `);
 }
 
 // Next.js loads this module separately for startup code and for routes, and
