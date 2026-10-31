@@ -3,7 +3,8 @@
 # Author: Garret Langlois
 # Last modified: 2026-10-31
 # Purpose: Tests the ZeroMQ link between ADCs and the HMS. Sends messages as
-# fake ADCs through the proxy and checks the HMS replies.
+# fake, unregistered ADCs through the proxy and checks the HMS replies
+# (NACKs) reach the right ADC.
 # Start the proxy (npm run proxy) and the HMS (npm run dev) first.
 #
 # Usage: ./test-scripts/test-adc-connection.sh [proxy_endpoint]
@@ -47,8 +48,11 @@ fi
 echo "Testing ADC link through $ENDPOINT"
 echo
 
-check "Status message is acknowledged" \
-  '"message_id":"test-status-1"' ADC-1 '{
+# These cabinets aren't registered, so the HMS rejects their messages
+# (HMS-FR-016). tests/storeCabinetData.test.ts covers storing messages from
+# a registered cabinet.
+check "Message from an unregistered cabinet is rejected" \
+  '"error_code":"DATA_ERROR"' ADC-1 '{
     "message_id": "test-status-1",
     "message_type": "STATUS",
     "protocol_version": 1,
@@ -56,8 +60,8 @@ check "Status message is acknowledged" \
     "payload": { "mode": "NORMAL" }
   }'
 
-check "Inventory message is acknowledged" \
-  '"message_id":"test-inventory-1"' ADC-2 '{
+check "Reply names the message it answers" \
+  '"reply_to":"test-inventory-1"' ADC-2 '{
     "message_id": "test-inventory-1",
     "message_type": "INVENTORY",
     "protocol_version": 1,
@@ -86,8 +90,8 @@ else
 fi
 rm -f "$reply_a" "$reply_b"
 
-check "Message that isn't JSON gets an error reply" \
-  '"type":"ERROR"' ADC-1 'not json'
+check "Message that isn't JSON gets a MALFORMED NACK" \
+  '"error_code":"MALFORMED"' ADC-1 'not json'
 
 echo
 echo "$passed passed, $failed failed"

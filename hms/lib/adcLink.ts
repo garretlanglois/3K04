@@ -2,12 +2,19 @@
  * Author: Garret Langlois
  * Last modified: 2026-10-31
  * Purpose: The HMS side of the ZeroMQ link to the ADCs. Connects a DEALER
- * socket to the proxy (zmq/proxy.mts), receives ADC messages, and sends
- * messages to a specific ADC. Received messages are only logged for now.
+ * socket to the proxy (zmq/proxy.mts), stores each ADC message through
+ * adcIngest.ts, and replies with an ACK or NACK addressed to that ADC.
  */
 
+import { randomUUID } from "node:crypto";
 import { Dealer } from "zeromq";
 import { config } from "../conf/config";
+import { ingestAdcMessage } from "./adcIngest";
+import {
+  ACKNOWLEDGED_MESSAGE_TYPES,
+  PROTOCOL_VERSION,
+  nowSeconds,
+} from "./adcProtocol";
 
 type AdcLink = {
   socket: Dealer;
@@ -38,6 +45,15 @@ export function startAdcLink(): void {
   void receiveLoop(socket);
 }
 
+// Closes the connection to the proxy. Used by tests and shutdown.
+export async function stopAdcLink(): Promise<void> {
+  const link = globalForAdc.hmsAdcLink;
+  if (!link) return;
+  globalForAdc.hmsAdcLink = undefined;
+  await link.lastSend;
+  link.socket.close();
+}
+
 // Sends a JSON message to one ADC, addressed by its cabinet ID.
 // If that ADC isn't connected, the proxy drops the message.
 export function sendToAdc(cabinetId: string, message: object): Promise<void> {
@@ -65,7 +81,10 @@ async function receiveLoop(socket: Dealer): Promise<void> {
       });
     }
   } catch (err) {
-    console.error("[adc-link] receive loop stopped:", err);
+    // Closing the socket (stopAdcLink) also ends the loop; that's expected.
+    if (!socket.closed) {
+      console.error("[adc-link] receive loop stopped:", err);
+    }
   }
 }
 
@@ -79,28 +98,45 @@ async function handleFrames(frames: Buffer[]): Promise<void> {
   }
 
   const cabinetId = frames[0].toString();
+  const result = await ingestAdcMessage(cabinetId, frames[1].toString());
 
-  let message: unknown;
-  try {
-    message = JSON.parse(frames[1].toString());
-  } catch {
-    console.warn(`[adc-link] ${cabinetId} sent a message that isn't JSON`);
-    await sendToAdc(cabinetId, {
-      type: "ERROR",
-      error: "Message must be valid JSON.",
-    });
-    return;
+  switch (result.kind) {
+    case "stored":
+    case "duplicate": {
+      const { message } = result;
+      if (ACKNOWLEDGED_MESSAGE_TYPES.includes(message.message_type)) {
+        await reply(cabinetId, "ACK", { reply_to: message.message_id });
+      }
+      return;
+    }
+    case "rejected":
+      console.warn(
+        `[adc-link] rejected message from ${cabinetId}: ${result.code} ${result.error}`,
+      );
+      await reply(cabinetId, "NACK", {
+        reply_to: result.messageId,
+        error_code: result.code,
+        error: result.error,
+      });
+      return;
+    case "ignored":
+      return;
   }
+}
 
-  // Placeholder: log the message. Validation and storage come later.
-  console.log(
-    `[ADC message] from ${cabinetId}`,
-    JSON.stringify(message, null, 2),
-  );
-
-  const messageId =
-    typeof message === "object" && message !== null && "message_id" in message
-      ? message.message_id
-      : null;
-  await sendToAdc(cabinetId, { type: "ACK", message_id: messageId });
+// Sends an ACK or NACK with the common message header (INT-FR-001),
+// addressed to one cabinet (INT-FR-004).
+function reply(
+  cabinetId: string,
+  messageType: "ACK" | "NACK",
+  payload: object,
+): Promise<void> {
+  return sendToAdc(cabinetId, {
+    message_id: randomUUID(),
+    message_type: messageType,
+    protocol_version: PROTOCOL_VERSION,
+    cabinet_id: cabinetId,
+    occurred_at: nowSeconds(),
+    payload,
+  });
 }

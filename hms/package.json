@@ -8,6 +8,7 @@
     "start": "next start",
     "proxy": "node zmq/proxy.mts",
     "lint": "eslint",
+    "test": "jest",
     "format:check": "prettier --check .",
     "format": "prettier --write ."
   },
@@ -29,12 +30,14 @@
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "^4",
+    "@types/jest": "^30.0.0",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/sqlite3": "^3.1.11",
     "eslint": "^9",
     "eslint-config-next": "16.4.2",
+    "jest": "^30.5.2",
     "prettier": "^3.9.10",
     "tailwindcss": "^4.3.3",
     "typescript": "^5"

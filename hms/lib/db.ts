@@ -2,8 +2,8 @@
  * Author: Garret Langlois
  * Last modified: 2026-10-31
  * Purpose: Provides the shared SQLite connection for the HMS. Opens the
- * database, applies connection settings, and creates all tables if they
- * don't already exist.
+ * database, applies connection settings, creates all tables if they don't
+ * already exist, and runs queued transactions.
  */
 
 import { Database, open } from "sqlite";
@@ -356,7 +356,36 @@ async function createTables(db: Database): Promise<void> {
 // makes all of them share one.
 const globalForDb = globalThis as typeof globalThis & {
   hmsDb?: Promise<Database>;
+  // Most recent transaction; the next one waits for it (see withTransaction).
+  hmsLastTransaction?: Promise<unknown>;
 };
+
+// Runs work inside one transaction: everything commits, or nothing does.
+// All code shares one connection, and SQLite allows one transaction per
+// connection, so transactions are queued to run one at a time.
+export function withTransaction<T>(
+  work: (db: Database) => Promise<T>,
+): Promise<T> {
+  const previous = globalForDb.hmsLastTransaction ?? Promise.resolve();
+
+  const result = previous.then(async () => {
+    const db = await getDb();
+    await db.exec("BEGIN IMMEDIATE;");
+    try {
+      const value = await work(db);
+      await db.exec("COMMIT;");
+      return value;
+    } catch (err) {
+      // SQLite may have already rolled back; keep the original error.
+      await db.exec("ROLLBACK;").catch(() => {});
+      throw err;
+    }
+  });
+
+  // A failed transaction must not block the ones queued after it.
+  globalForDb.hmsLastTransaction = result.catch(() => {});
+  return result;
+}
 
 // Returns the shared connection, opening it on first use.
 // The promise is stored so callers that arrive together share one open.
@@ -369,6 +398,17 @@ export function getDb(): Promise<Database> {
     });
   }
   return globalForDb.hmsDb;
+}
+
+// Closes the shared connection after queued transactions finish.
+// Used by tests and shutdown; the next getDb() opens a new one.
+export async function closeDb(): Promise<void> {
+  const pending = globalForDb.hmsDb;
+  if (!pending) return;
+  await globalForDb.hmsLastTransaction;
+  globalForDb.hmsDb = undefined;
+  globalForDb.hmsLastTransaction = undefined;
+  await (await pending).close();
 }
 
 async function initDb(): Promise<Database> {
