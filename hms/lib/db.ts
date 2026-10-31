@@ -350,7 +350,21 @@ async function createTables(db: Database): Promise<void> {
     ) STRICT;
   `);
 
-  // 18. Indexes for history searches (HMS-FR-005). Every search has a date
+  // 18. Login sessions. The browser keeps a random token; only its SHA-256
+  // hash is stored, so a copy of the database can't be used to sign in.
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS sessions (
+        token_hash TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT NOT NULL REFERENCES users(user_id),
+        created_at INTEGER NOT NULL,
+        -- Last user input; the session locks T_HMS_SESSION after it.
+        last_active_at INTEGER NOT NULL,
+        ended_at INTEGER,
+        CHECK (last_active_at >= created_at)
+    ) STRICT;
+  `);
+
+  // 19. Indexes for history searches (HMS-FR-005). Every search has a date
   // range, so each index ends with the time column.
   await db.exec(`
     CREATE INDEX IF NOT EXISTS event_records_by_time

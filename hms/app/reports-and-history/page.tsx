@@ -9,6 +9,7 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { HistoryBrowser } from "@/components/HistoryBrowser";
+import { requireUser } from "@/lib/session";
 import {
   getHistoryFilterOptions,
   type HistoryFilterOptions,
@@ -28,6 +29,8 @@ export default function ReportsAndHistoryPage() {
 async function HistorySearch() {
   // Read the database on each request, not once at build time.
   await connection();
+  // Only signed-in users can search history.
+  await requireUser();
 
   let options: HistoryFilterOptions | null;
   try {

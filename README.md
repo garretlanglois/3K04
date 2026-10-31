@@ -17,7 +17,16 @@ Then start the ZeroMQ proxy and the Next.js server together:
 npm run dev:all
 ```
 
-The dashboard opens at [http://localhost:3000](http://localhost:3000). ADCs
+The dashboard opens at [http://localhost:3000](http://localhost:3000) and asks
+you to sign in. There is no account screen yet, so create accounts from the
+command line (you'll be asked for the password, which needs at least 12
+characters):
+
+```bash
+npm run create-user -- --username jsmith --role IT_ADMIN
+```
+
+Sessions lock after 5 minutes without keyboard or mouse input. ADCs
 connect to the proxy at `tcp://localhost:5555`. Ctrl+C stops both, and each
 line of output is labelled `[proxy]` or `[next]`.
 

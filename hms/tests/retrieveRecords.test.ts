@@ -6,7 +6,8 @@
  *       https://github.com/garretlanglois/3K04/issues/9
  *   #60 [US-HMS-04] Centralized historical log viewing
  *       https://github.com/garretlanglois/3K04/issues/60
- * Purpose: Verifies the history search behind the Reports & History page.
+ * Purpose: Verifies the history search behind the Reports & History page,
+ * signed in as a pharmacist.
  * Seeds 30 days of ADC events and HMS actions for 10 cabinets, then calls
  * the /api/history route handler and checks:
  *   - #9: filtering one cabinet and one medication over 30 days returns
@@ -59,6 +60,8 @@ let GET: (request: Request) => Promise<Response>;
 let history: typeof import("../lib/history");
 let ingest: typeof import("../lib/adcIngest");
 let closeDb: () => Promise<void>;
+// Session cookie for a signed-in pharmacist; searches need one.
+let sessionCookie: string;
 
 beforeAll(async () => {
   tempDir = mkdtempSync(path.join(tmpdir(), "hms-history-test-"));
@@ -74,6 +77,16 @@ beforeAll(async () => {
   db = await dbModule.getDb();
   await seedRegistry();
   seeded = await seedHistory();
+
+  const auth = await import("../lib/auth");
+  await auth.createUser({
+    username: "pharmacist",
+    password: "Test-Pharmacist-Password",
+    role: "PHARMACIST",
+  });
+  const signedIn = await auth.login("pharmacist", "Test-Pharmacist-Password");
+  if (!signedIn.ok) throw new Error("Could not sign in the test pharmacist.");
+  sessionCookie = `hms_session=${signedIn.token}`;
 }, 60_000);
 
 afterAll(async () => {
@@ -209,12 +222,17 @@ async function insertEvents(rows: (string | number)[][]): Promise<void> {
   );
 }
 
-async function search(params: Record<string, string | number>) {
+async function search(
+  params: Record<string, string | number>,
+  cookie: string | null = sessionCookie,
+) {
   const query = new URLSearchParams(
     Object.entries(params).map(([k, v]) => [k, String(v)]),
   );
   const response = await GET(
-    new Request(`http://localhost/api/history?${query}`),
+    new Request(`http://localhost/api/history?${query}`, {
+      headers: cookie ? { cookie } : {},
+    }),
   );
   return { status: response.status, body: await response.json() };
 }
@@ -241,6 +259,17 @@ function byCabinetAndTime(a: SeededRecord, b: SeededRecord): number {
 }
 
 describe("#9 HMS-FR-005: Retrieve Records", () => {
+  test("only signed-in users can search", async () => {
+    const params = { from: start, to: end, cabinetId: "ADC-01" };
+
+    const anonymous = await search(params, null);
+    expect(anonymous.status).toBe(401);
+    expect(anonymous.body).not.toHaveProperty("records");
+
+    const forged = await search(params, "hms_session=made-up-token");
+    expect(forged.status).toBe(401);
+  });
+
   test("one cabinet and one medication over 30 days returns exactly the matching records, sorted, within T_HISTORY", async () => {
     const expected = seeded
       .filter((r) => r.cabinet_id === "ADC-03" && r.medication_id === "MED-2")

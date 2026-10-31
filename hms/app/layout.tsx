@@ -2,7 +2,8 @@
  * Author: Garret Langlois
  * Last modified: 2026-10-31
  * Purpose: Root layout for every page. Loads the fonts and global styles,
- * sets the page metadata, and renders the navbar above page content.
+ * sets the page metadata, and renders the navbar above page content. Also
+ * tracks user input for signed-in users so idle sessions lock.
  */
 
 import type { Metadata } from "next";
@@ -13,8 +14,11 @@ import {
   Playfair_Display,
 } from "next/font/google";
 import "./globals.css";
+import { Suspense } from "react";
 import { cn } from "@/lib/utils";
 import { Navbar } from "@/components/Navbar";
+import { SessionActivity } from "@/components/SessionActivity";
+import { getCurrentUser } from "@/lib/session";
 
 const playfairDisplayHeading = Playfair_Display({
   subsets: ["latin"],
@@ -52,9 +56,30 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       )}
     >
       <body className="min-h-full flex flex-col">
-        <Navbar />
+        {/* The session is read per request, so the bar streams in. */}
+        <Suspense fallback={<Navbar />}>
+          <SignedInNavbar />
+        </Suspense>
         {children}
       </body>
     </html>
+  );
+}
+
+async function SignedInNavbar() {
+  const user = await getCurrentUser().catch(() => null);
+  return (
+    <>
+      <Navbar
+        user={
+          user && {
+            username: user.username,
+            role: user.role,
+            signedInAt: user.signedInAt,
+          }
+        }
+      />
+      {user && <SessionActivity />}
+    </>
   );
 }

@@ -16,6 +16,7 @@ import {
   type CabinetOverview,
   type ConnectionState,
 } from "@/lib/cabinets";
+import { requireUser } from "@/lib/session";
 import { checkDatabase, getProxyStatus } from "@/lib/systemStatus";
 import { getActiveAlarms, type ActiveAlarm, type Severity } from "@/lib/alarms";
 
@@ -50,6 +51,8 @@ export default function DashboardPage() {
 async function AdcCards() {
   // Read the database on each request, not once at build time.
   await connection();
+  // Only signed-in users see HMS data.
+  await requireUser();
 
   let overview: { now: number; cabinets: CabinetOverview[] };
   try {
@@ -148,6 +151,8 @@ function timeSince(time: number | null, now: number): string {
 async function SystemStatusCards() {
   // Check on each request, not once at build time.
   await connection();
+  // Only signed-in users see HMS data.
+  await requireUser();
   const proxy = getProxyStatus();
   const database = await checkDatabase();
 
@@ -226,6 +231,8 @@ function formatClock(seconds: number): string {
 async function AlarmCards() {
   // Read the database on each request, not once at build time.
   await connection();
+  // Only signed-in users see HMS data.
+  await requireUser();
 
   let active: { now: number; alarms: ActiveAlarm[] };
   try {

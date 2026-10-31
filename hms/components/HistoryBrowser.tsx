@@ -54,6 +54,13 @@ export function HistoryBrowser({ options }: Props) {
     setSearch({ status: "loading" });
     try {
       const response = await fetch(`/api/history?${toSearchParams(filters)}`);
+      if (response.status === 401) {
+        // The session locked or ended. A full page load (not the router)
+        // also drops cached pages, so no HMS data stays in memory.
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+        window.location.assign("/login?locked=1");
+        return;
+      }
       const body = await response.json().catch(() => null);
       if (response.ok && body) {
         setSearch({ status: "done", result: body as HistoryResult });

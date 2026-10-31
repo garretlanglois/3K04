@@ -8,6 +8,7 @@
     "build": "next build",
     "start": "next start",
     "proxy": "node zmq/proxy.mts",
+    "create-user": "tsx scripts/create-user.ts",
     "lint": "eslint",
     "test": "jest",
     "format:check": "prettier --check .",
@@ -42,6 +43,7 @@
     "jest": "^30.5.2",
     "prettier": "^3.9.10",
     "tailwindcss": "^4.3.3",
+    "tsx": "^4.23.15",
     "typescript": "^5"
   }
 }
