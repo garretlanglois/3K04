@@ -9,6 +9,7 @@
 
 "use client";
 
+import { ChevronDownIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -143,11 +144,10 @@ export function HistoryBrowser({ options }: Props) {
           />
         </Field>
         <Field label="Cabinet" htmlFor="history-cabinet">
-          <select
+          <Select
             id="history-cabinet"
             value={cabinetId}
             onChange={(e) => setCabinetId(e.target.value)}
-            className={inputClass}
           >
             <option value="">All cabinets</option>
             {options?.cabinets.map((c) => (
@@ -155,14 +155,13 @@ export function HistoryBrowser({ options }: Props) {
                 {c.cabinet_id} ({c.ward_id})
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
         <Field label="User" htmlFor="history-user">
-          <select
+          <Select
             id="history-user"
             value={userId}
             onChange={(e) => setUserId(e.target.value)}
-            className={inputClass}
           >
             <option value="">All users</option>
             {options?.users.map((u) => (
@@ -170,14 +169,13 @@ export function HistoryBrowser({ options }: Props) {
                 {u.username}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
         <Field label="Medication" htmlFor="history-medication">
-          <select
+          <Select
             id="history-medication"
             value={medicationId}
             onChange={(e) => setMedicationId(e.target.value)}
-            className={inputClass}
           >
             <option value="">All medications</option>
             {options?.medications.map((m) => (
@@ -185,14 +183,13 @@ export function HistoryBrowser({ options }: Props) {
                 {m.name}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
         <Field label="Event type" htmlFor="history-event-type">
-          <select
+          <Select
             id="history-event-type"
             value={eventType}
             onChange={(e) => setEventType(e.target.value)}
-            className={inputClass}
           >
             <option value="">All event types</option>
             {options?.eventTypes.map((type) => (
@@ -200,7 +197,7 @@ export function HistoryBrowser({ options }: Props) {
                 {type}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
         <Button type="submit" disabled={search.status === "loading"}>
           {search.status === "loading" ? "Searching…" : "Search"}
@@ -335,6 +332,20 @@ function Field({
 }
 
 const inputClass = "h-10 border-2 border-black bg-white px-2 text-black";
+
+// A dropdown with its own arrow. The browser's arrow ignores padding, so
+// it's hidden and replaced to leave more room before the right border.
+function Select(props: React.ComponentProps<"select">) {
+  return (
+    <div className="relative">
+      <select {...props} className={`${inputClass} appearance-none pr-9`} />
+      <ChevronDownIcon
+        aria-hidden
+        className="pointer-events-none absolute top-1/2 right-[13px] size-4 -translate-y-1/2 text-black"
+      />
+    </div>
+  );
+}
 
 function formatTime(seconds: number): string {
   return new Date(seconds * 1000).toLocaleString();

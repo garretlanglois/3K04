@@ -15,6 +15,7 @@ import {
   PROTOCOL_VERSION,
   nowSeconds,
 } from "./adcProtocol";
+import { setProxyStatus } from "./systemStatus";
 
 type AdcLink = {
   socket: Dealer;
@@ -37,6 +38,13 @@ export function startAdcLink(): void {
   const socket = new Dealer();
   // Fail a send instead of waiting forever when the proxy is down.
   socket.sendTimeout = 5000;
+
+  // Track the proxy connection for the dashboard. ZeroMQ reconnects on its
+  // own, so these fire again whenever the proxy goes down or comes back.
+  setProxyStatus("DISCONNECTED");
+  socket.events.on("connect", () => setProxyStatus("CONNECTED"));
+  socket.events.on("disconnect", () => setProxyStatus("DISCONNECTED"));
+
   socket.connect(config.zmqProxyEndpoint);
 
   globalForAdc.hmsAdcLink = { socket, lastSend: Promise.resolve() };
@@ -52,6 +60,7 @@ export async function stopAdcLink(): Promise<void> {
   globalForAdc.hmsAdcLink = undefined;
   await link.lastSend;
   link.socket.close();
+  setProxyStatus("DISCONNECTED");
 }
 
 // Sends a JSON message to one ADC, addressed by its cabinet ID.
