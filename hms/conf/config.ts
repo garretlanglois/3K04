@@ -11,4 +11,8 @@ export const config = {
   dbFile: env.DB_FILE ?? "hms.db",
   // The DEALER side of the proxy (zmq/proxy.mts).
   zmqProxyEndpoint: env.ZMQ_PROXY_ENDPOINT ?? "tcp://localhost:5556",
+  // Demo accounts for showing the project (see lib/demoAccounts.ts).
+  demoAccounts: env.HMS_DEMO_ACCOUNTS
+    ? env.HMS_DEMO_ACCOUNTS === "true"
+    : process.env.NODE_ENV !== "production",
 };

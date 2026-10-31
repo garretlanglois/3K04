@@ -26,6 +26,11 @@ characters):
 npm run create-user -- --username jsmith --role IT_ADMIN
 ```
 
+In development, the HMS also creates a demo account for each user type (IT
+Admin, Pharmacist, Nurse, Charge Nurse, Hospital Manager) and lists their
+usernames and passwords on the login page. They are off in production builds.
+Set `HMS_DEMO_ACCOUNTS=false` to turn them off, or `true` to force them on.
+
 Sessions lock after 5 minutes without keyboard or mouse input. ADCs
 connect to the proxy at `tcp://localhost:5555`. Ctrl+C stops both, and each
 line of output is labelled `[proxy]` or `[next]`.

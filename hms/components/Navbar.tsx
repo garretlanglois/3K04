@@ -174,6 +174,8 @@ const ROLE_NAMES: Record<string, string> = {
   IT_ADMIN: "IT Admin",
   PHARMACIST: "Pharmacist",
   NURSE: "Nurse",
+  CHARGE_NURSE: "Charge Nurse",
+  HOSPITAL_MANAGER: "Hospital Manager",
 };
 
 function formatRole(role: string): string {
