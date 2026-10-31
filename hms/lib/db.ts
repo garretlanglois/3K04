@@ -1,8 +1,9 @@
 /**
  * Author: Garret Langlois
  * Last modified: 2026-10-31
- * Purpose: Opens the SQLite database, applies connection settings, and creates
- * all HMS tables if they don't already exist.
+ * Purpose: Provides the shared SQLite connection for the HMS. Opens the
+ * database, applies connection settings, and creates all tables if they
+ * don't already exist.
  */
 
 import { Database, open } from "sqlite";
@@ -350,7 +351,27 @@ async function createTables(db: Database): Promise<void> {
   `);
 }
 
-export async function initDb(): Promise<Database> {
+// Next.js loads this module separately for startup code and for routes, and
+// reloads it on every edit in dev. Keeping the connection on globalThis
+// makes all of them share one.
+const globalForDb = globalThis as typeof globalThis & {
+  hmsDb?: Promise<Database>;
+};
+
+// Returns the shared connection, opening it on first use.
+// The promise is stored so callers that arrive together share one open.
+export function getDb(): Promise<Database> {
+  if (!globalForDb.hmsDb) {
+    globalForDb.hmsDb = initDb().catch((err) => {
+      // Let the next call try again instead of reusing the failure.
+      globalForDb.hmsDb = undefined;
+      throw err;
+    });
+  }
+  return globalForDb.hmsDb;
+}
+
+async function initDb(): Promise<Database> {
   const db = await open({
     filename: config.dbFile,
     driver: sqlite3.Database,
