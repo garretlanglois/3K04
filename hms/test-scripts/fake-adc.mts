@@ -4,7 +4,7 @@
  * Purpose: Acts as one ADC for testing. Connects a DEALER socket to the
  * proxy, sends one message, and prints the HMS reply.
  *
- * Usage: node test-scripts/fake-adc.ts --cabinet ADC-1 --body '{"...": 1}'
+ * Usage: node test-scripts/fake-adc.mts --cabinet ADC-1 --body '{"...": 1}'
  *   --endpoint  proxy ROUTER address (default tcp://localhost:5555)
  *   --timeout   ms to wait for a reply (default 3000)
  * Exits 0 with the reply on stdout, or 2 if no reply arrives in time.

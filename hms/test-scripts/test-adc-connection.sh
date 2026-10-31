@@ -2,66 +2,63 @@
 #
 # Author: Garret Langlois
 # Last modified: 2026-10-31
-# Purpose: Sends test requests to the ADC message endpoint and checks the
-# response codes. Start the dev server first (npm run dev).
+# Purpose: Tests the ZeroMQ link between ADCs and the HMS. Sends messages as
+# fake ADCs through the proxy and checks the HMS replies.
+# Start the proxy (npm run proxy) and the HMS (npm run dev) first.
 #
-# Usage: ./test-scripts/test-adc-endpoint.sh [base_url]
-#   base_url defaults to http://localhost:3000
+# Usage: ./test-scripts/test-adc-connection.sh [proxy_endpoint]
+#   proxy_endpoint defaults to tcp://localhost:5555
 
 set -u
 
-BASE_URL="${1:-http://localhost:3000}"
-ENDPOINT="$BASE_URL/api/adc/messages"
+ENDPOINT="${1:-tcp://localhost:5555}"
+FAKE_ADC="$(dirname "$0")/fake-adc.mts"
 
 passed=0
 failed=0
 
-# check <description> <expected status> <curl args...>
+# send <cabinet id> <body>: prints the HMS reply, fails if none arrives.
+send() {
+  node "$FAKE_ADC" --endpoint "$ENDPOINT" --cabinet "$1" --body "$2"
+}
+
+# check <description> <expected text in reply> <cabinet id> <body>
 check() {
-  local description=$1
-  local expected=$2
-  shift 2
+  local description=$1 expected=$2 reply
+  reply=$(send "$3" "$4" 2>&1)
 
-  local response status body
-  response=$(curl -s -w $'\n%{http_code}' "$@" "$ENDPOINT")
-  status=${response##*$'\n'}
-  body=${response%$'\n'*}
-
-  if [ "$status" = "$expected" ]; then
-    echo "PASS  $description ($status)"
+  if [[ "$reply" == *"$expected"* ]]; then
+    echo "PASS  $description"
     passed=$((passed + 1))
   else
-    echo "FAIL  $description (expected $expected, got $status)"
-    echo "      response: $body"
+    echo "FAIL  $description (expected reply containing $expected)"
+    echo "      reply: $reply"
     failed=$((failed + 1))
   fi
 }
 
-# Stop early with a clear message if the server isn't running.
-if ! curl -s -o /dev/null "$BASE_URL"; then
-  echo "Can't reach $BASE_URL. Is the dev server running?"
+# Stop early with a clear message if nothing answers.
+if ! send ADC-TEST '{"message_id": "test-ping"}' > /dev/null 2>&1; then
+  echo "No reply through $ENDPOINT."
+  echo "Are the proxy (npm run proxy) and the HMS (npm run dev) running?"
   exit 1
 fi
 
-echo "Testing $ENDPOINT"
+echo "Testing ADC link through $ENDPOINT"
 echo
 
-check "Valid status message is accepted" 202 \
-  -X POST -H "Content-Type: application/json" \
-  -d '{
+check "Status message is acknowledged" \
+  '"message_id":"test-status-1"' ADC-1 '{
     "message_id": "test-status-1",
-    "cabinet_id": "ADC-1",
     "message_type": "STATUS",
     "protocol_version": 1,
     "occurred_at": '"$(date +%s)"',
     "payload": { "mode": "NORMAL" }
   }'
 
-check "Valid inventory message is accepted" 202 \
-  -X POST -H "Content-Type: application/json" \
-  -d '{
+check "Inventory message is acknowledged" \
+  '"message_id":"test-inventory-1"' ADC-2 '{
     "message_id": "test-inventory-1",
-    "cabinet_id": "ADC-2",
     "message_type": "INVENTORY",
     "protocol_version": 1,
     "occurred_at": '"$(date +%s)"',
@@ -72,15 +69,25 @@ check "Valid inventory message is accepted" 202 \
     }
   }'
 
-check "Body that isn't JSON is rejected" 400 \
-  -X POST -H "Content-Type: application/json" \
-  -d 'not json'
+# Two ADCs send at the same time; each must get the reply to its own message.
+reply_a=$(mktemp)
+reply_b=$(mktemp)
+send ADC-A '{"message_id": "test-routing-a"}' > "$reply_a" 2>&1 &
+send ADC-B '{"message_id": "test-routing-b"}' > "$reply_b" 2>&1 &
+wait
+if grep -q '"test-routing-a"' "$reply_a" && grep -q '"test-routing-b"' "$reply_b"; then
+  echo "PASS  Replies go back to the ADC that sent each message"
+  passed=$((passed + 1))
+else
+  echo "FAIL  Replies go back to the ADC that sent each message"
+  echo "      ADC-A got: $(cat "$reply_a")"
+  echo "      ADC-B got: $(cat "$reply_b")"
+  failed=$((failed + 1))
+fi
+rm -f "$reply_a" "$reply_b"
 
-check "Empty body is rejected" 400 \
-  -X POST -H "Content-Type: application/json"
-
-check "GET is not allowed" 405 \
-  -X GET
+check "Message that isn't JSON gets an error reply" \
+  '"type":"ERROR"' ADC-1 'not json'
 
 echo
 echo "$passed passed, $failed failed"

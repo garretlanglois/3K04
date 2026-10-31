@@ -2,7 +2,8 @@
  * Author: Garret Langlois
  * Last modified: 2026-10-31
  * Purpose: Runs once at server startup to open the shared HMS database
- * connection and create its tables before the app handles any requests.
+ * connection, create its tables, and connect to the ADCs through the
+ * ZeroMQ proxy before the app handles any requests.
  */
 
 // Next.js calls register() once when the server starts, and waits for it
@@ -16,4 +17,8 @@ export async function register() {
   // Opens the shared connection now so the first request doesn't wait.
   // A failure here stops the server from starting.
   await getDb();
+
+  // Connects to the ZeroMQ proxy to talk to the ADCs.
+  const { startAdcLink } = await import("./lib/adcLink");
+  startAdcLink();
 }
