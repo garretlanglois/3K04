@@ -1,3 +1,326 @@
+/**
+ * Author: Garret Langlois
+ * Last modified: 2026-10-31
+ * Purpose: Dashboard home page. Shows each registered ADC's status from the
+ * database (HMS-FR-011), the HMS's connections to the ZeroMQ proxy and the
+ * SQLite database, and the active alarms (HMS-FR-004). Refreshes every
+ * few seconds.
+ */
+
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { AutoRefresh } from "@/components/AutoRefresh";
+import { DASHBOARD_REFRESH_MS } from "@/conf/constants";
+import {
+  getCabinetOverview,
+  type CabinetOverview,
+  type ConnectionState,
+} from "@/lib/cabinets";
+import { requireUser } from "@/lib/session";
+import { checkDatabase, getProxyStatus } from "@/lib/systemStatus";
+import { getActiveAlarms, type ActiveAlarm, type Severity } from "@/lib/alarms";
+
 export default function DashboardPage() {
-  return <main aria-label="Dashboard" className="flex-1" />;
+  return (
+    <main aria-label="Dashboard" className="flex-1">
+      <AutoRefresh intervalMs={DASHBOARD_REFRESH_MS} />
+      <div className="flex">
+        <div className="flex-1 p-5">
+          <h1>ADCs</h1>
+          <Suspense fallback={<p>Loading ADCs…</p>}>
+            <AdcCards />
+          </Suspense>
+        </div>
+        <div className="p-5">
+          <h1>System</h1>
+          <Suspense fallback={<p>Checking connections…</p>}>
+            <SystemStatusCards />
+          </Suspense>
+        </div>
+        <div className="p-5">
+          <h1>Alarms</h1>
+          <Suspense fallback={<p>Loading alarms…</p>}>
+            <AlarmCards />
+          </Suspense>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+async function AdcCards() {
+  // Read the database on each request, not once at build time.
+  await connection();
+  // Only signed-in users see HMS data.
+  await requireUser();
+
+  let overview: { now: number; cabinets: CabinetOverview[] };
+  try {
+    overview = await getCabinetOverview();
+  } catch (err) {
+    console.error("[dashboard] could not load ADCs:", err);
+    return (
+      <p role="alert" className="font-semibold text-red-600">
+        The ADC list could not be loaded from the HMS database.
+      </p>
+    );
+  }
+
+  const { now, cabinets } = overview;
+  const connected = cabinets.filter((c) => c.connection === "ONLINE").length;
+
+  return (
+    <div className="flex flex-col gap-4">
+      {connected === 0 && (
+        <p role="alert" className="font-semibold text-red-600">
+          No ADCs are connected.
+          {cabinets.length === 0 && " No ADCs are registered yet."}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-4">
+        {cabinets.map((cabinet) => (
+          <AdcCard key={cabinet.cabinetId} cabinet={cabinet} now={now} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const CONNECTION_LABELS: Record<ConnectionState, string> = {
+  ONLINE: "Online",
+  OFFLINE: "Offline",
+  DATA_ERROR: "Data error",
+};
+
+function AdcCard({ cabinet, now }: { cabinet: CabinetOverview; now: number }) {
+  const online = cabinet.connection === "ONLINE";
+  return (
+    <div
+      className={`relative w-56 border-2 border-black p-4 text-black shadow-lg ${
+        online ? "bg-amber-100" : "bg-neutral-200"
+      }`}
+    >
+      <button
+        type="button"
+        aria-label={`Configure ${cabinet.cabinetId}`}
+        className="absolute top-2 right-3 text-lg leading-none text-black"
+      >
+        &#8942;
+      </button>
+      <h2 className="font-semibold">{cabinet.cabinetId}</h2>
+      <p className="text-xs">{cabinet.wardName}</p>
+      <p
+        className={`mt-2 text-2xl font-semibold ${
+          online ? "" : "text-red-600"
+        }`}
+      >
+        {CONNECTION_LABELS[cabinet.connection]}
+      </p>
+      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-2 text-xs">
+        <dt>Mode</dt>
+        <dd>
+          {cabinet.mode ?? "Unknown"}
+          {cabinet.mode && !online && " (last known)"}
+        </dd>
+        <dt>Alarms</dt>
+        <dd>{cabinet.activeAlarms}</dd>
+        <dt>Last message</dt>
+        <dd>{timeSince(cabinet.lastMessageAt, now)}</dd>
+        <dt>Config</dt>
+        <dd>
+          {cabinet.configCurrent === null
+            ? "Unknown"
+            : cabinet.configCurrent
+              ? "Up to date"
+              : "Out of date"}
+        </dd>
+      </dl>
+    </div>
+  );
+}
+
+function timeSince(time: number | null, now: number): string {
+  if (time === null) return "Never";
+  const seconds = Math.max(0, now - time);
+  if (seconds < 60) return `${seconds} s ago`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)} h ago`;
+  return `${Math.floor(seconds / 86400)} days ago`;
+}
+
+async function SystemStatusCards() {
+  // Check on each request, not once at build time.
+  await connection();
+  // Only signed-in users see HMS data.
+  await requireUser();
+  const proxy = getProxyStatus();
+  const database = await checkDatabase();
+
+  return (
+    <div className="flex flex-col gap-4">
+      <StatusCard
+        title="ZeroMQ proxy"
+        ok={proxy.state === "CONNECTED"}
+        label={
+          proxy.state === "CONNECTED"
+            ? "Connected"
+            : proxy.state === "DISCONNECTED"
+              ? "Disconnected"
+              : "Not started"
+        }
+        details={[
+          ["Endpoint", proxy.endpoint],
+          ["Since", proxy.since === null ? "—" : formatClock(proxy.since)],
+        ]}
+      />
+      <StatusCard
+        title="SQLite database"
+        ok={database.state === "CONNECTED"}
+        label={database.state === "CONNECTED" ? "Connected" : "Unavailable"}
+        details={[
+          ["File", database.file],
+          database.state === "CONNECTED"
+            ? ["Response", `${database.checkedMs} ms`]
+            : ["Error", database.error],
+        ]}
+      />
+    </div>
+  );
+}
+
+function StatusCard({
+  title,
+  ok,
+  label,
+  details,
+}: {
+  title: string;
+  ok: boolean;
+  label: string;
+  details: [string, string][];
+}) {
+  return (
+    <div
+      className={`w-60 border-2 border-black p-4 text-black shadow-lg ${
+        ok ? "bg-amber-100" : "bg-neutral-200"
+      }`}
+    >
+      <h2 className="font-semibold">{title}</h2>
+      <p
+        role={ok ? undefined : "alert"}
+        className={`mt-2 text-2xl font-semibold ${ok ? "" : "text-red-600"}`}
+      >
+        {label}
+      </p>
+      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-2 text-xs">
+        {details.map(([name, value]) => (
+          <div key={name} className="contents">
+            <dt>{name}</dt>
+            <dd className="break-all">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+function formatClock(seconds: number): string {
+  return new Date(seconds * 1000).toLocaleTimeString();
+}
+
+async function AlarmCards() {
+  // Read the database on each request, not once at build time.
+  await connection();
+  // Only signed-in users see HMS data.
+  await requireUser();
+
+  let active: { now: number; alarms: ActiveAlarm[] };
+  try {
+    active = await getActiveAlarms();
+  } catch (err) {
+    console.error("[dashboard] could not load alarms:", err);
+    return (
+      <p role="alert" className="w-80 font-semibold text-red-600">
+        The alarms could not be loaded from the HMS database.
+      </p>
+    );
+  }
+
+  const { now, alarms } = active;
+  if (alarms.length === 0) {
+    return <p className="w-80">No active alarms.</p>;
+  }
+  return (
+    <div className="flex flex-col gap-4">
+      {alarms.map((alarm) => (
+        <AlarmCard key={alarm.alarmId} alarm={alarm} now={now} />
+      ))}
+    </div>
+  );
+}
+
+const SEVERITY_STYLES: Record<Severity, string> = {
+  CRITICAL: "bg-red-100",
+  WARNING: "bg-amber-100",
+  INFO: "bg-white",
+};
+
+function AlarmCard({ alarm, now }: { alarm: ActiveAlarm; now: number }) {
+  return (
+    <div
+      // Only unacknowledged critical alarms interrupt screen readers.
+      role={
+        alarm.severity === "CRITICAL" && !alarm.acknowledgedAt
+          ? "alert"
+          : undefined
+      }
+      className={`w-80 border-2 border-black p-4 text-black shadow-lg ${
+        SEVERITY_STYLES[alarm.severity]
+      }`}
+    >
+      <p
+        className={`text-xs font-semibold tracking-widest ${
+          alarm.severity === "CRITICAL" ? "text-red-600" : ""
+        }`}
+      >
+        {alarm.severity}
+      </p>
+      <h2 className="font-semibold">{formatAlarmType(alarm.type)}</h2>
+      <p className="text-xs">
+        {alarm.cabinetId ? `${alarm.cabinetId} · ` : ""}
+        {alarm.wardName}
+      </p>
+      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-2 text-xs">
+        <dt>Raised</dt>
+        <dd>
+          {formatClock(alarm.raisedAt)} ({timeSince(alarm.raisedAt, now)})
+        </dd>
+        {alarm.medicationName && (
+          <>
+            <dt>Medication</dt>
+            <dd>{alarm.medicationName}</dd>
+          </>
+        )}
+        {alarm.orderId && (
+          <>
+            <dt>Dose order</dt>
+            <dd>{alarm.orderId}</dd>
+          </>
+        )}
+        <dt>Status</dt>
+        <dd>
+          {alarm.acknowledgedAt
+            ? `Acknowledged by ${alarm.acknowledgedBy}`
+            : "Not acknowledged"}
+          {alarm.escalatedAt ? " · Escalated" : ""}
+        </dd>
+      </dl>
+    </div>
+  );
+}
+
+// "LOW_STOCK" -> "Low stock"
+function formatAlarmType(type: string): string {
+  const words = type.toLowerCase().replaceAll("_", " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }

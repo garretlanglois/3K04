@@ -18,6 +18,11 @@
 # production
 /hms/build
 
+# database
+hms.db
+hms.db-wal
+hms.db-shm
+
 # misc
 .DS_Store
 *.pem
