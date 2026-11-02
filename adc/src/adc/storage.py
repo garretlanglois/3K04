@@ -266,6 +266,11 @@ class InventoryStore:
             (cabinet_id,)))
 
     def begin_access(self, cabinet_id, medication_id, quantity, operation, user_id, transaction_id):
+        """Commit authorized intent and its pending audit event together.
+
+        The controller must authorize the actor and check hardware before calling.
+        A failed event save rolls back the request, so access cannot proceed.
+        """
         positive_quantity(quantity)
         if operation not in ('DISPENSE', 'RESTOCK'):
             raise ValueError('Unknown operation')
@@ -289,6 +294,8 @@ class InventoryStore:
                  prior_quantity, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?)''',
                 (transaction_id, cabinet_id, medication_id, user_id, operation, quantity,
                  inventory.quantity, datetime.now(timezone(timedelta(hours=-5), 'EST')).isoformat()))
+            self._event('REQUEST_AUTHORIZED', self.request(transaction_id),
+                        decision='AUTHORIZED')
         return self.request(transaction_id), True
 
     def mark_access_possible(self, transaction_id):
