@@ -1,6 +1,55 @@
 # ADC Python state machine starter
 
-**Current usage:** see [TRANSACTIONS.md](TRANSACTIONS.md). Access and stock changes
+## Interactive dispensing interface (ADC-FR-014 / #98)
+
+From the repository root, run `python adc/run_demo.py`. No package installation
+is needed. Alternatively, after installing the package, use `python -m adc --gui`.
+Python must include Tkinter (normally included with Python on Windows).
+`python -m adc` retains the console monitor.
+
+The window connects the existing cached sign-in, durable workflow audit, and
+transaction services. These are synthetic medication units, not dosage advice.
+Each medication currently belongs to a separate simulated single-drawer cabinet.
+Select a medication before signing in; sign out to select another cabinet.
+
+Normal walkthrough:
+
+1. Select Acetaminophen / CAB1 and sign in with `TEST-NURSE-001`.
+2. Enter `2` units and select **Request / unlock**. Stock stays unchanged.
+3. Select **Open drawer**, simulate removing two units, then **Close / lock**.
+4. Enter `2` as the actual units removed and select **Confirm removal**.
+5. Check the completed receipt, operator, transaction ID and stock reduction.
+   You can request another dispense, or sign out. Restarting retains saved stock.
+
+The interface shows cabinet mode, operator, stock/limit, request state, observed
+drawer/lock feedback, and HMS connection state. Hardware checks run every 0.1
+seconds on the same event loop as operator actions. Sign-in and drawer events
+use the public durable audit interface; the controller still saves authorized
+intent before unlocking and commits stock only after matching confirmation.
+Only the selected cabinet is released. Operator/cabinet switching is blocked
+during an active request. Sign-out clears the current receipt from the screen.
+
+Useful rejection checks: an unknown badge or `TEST-TECHNICIAN-001` cannot sign
+in to dispense; requesting `0`, a fraction, or more than the displayed limit
+does not unlock. After drawer handling, confirming a different count enters
+Fault with an **UNRESOLVED** outcome and no stock change. Cancelling after
+release, closing the window mid-request, or restarting an interrupted request
+also requires reconciliation. These outcomes deliberately block further access;
+the GUI does not yet provide reconciliation or maintenance screens. Use a
+separate cabinet for another normal run rather than deleting its saved records.
+
+Runtime data remains in `adc/data/inventory.sqlite3` and `adc/data/faults.sqlite3`.
+The launcher does not refill or reset it. Workflow tests use temporary stores.
+Run the regression suite from `adc/` with `PYTHONPATH=src;tests` set on Windows,
+then `python -m unittest discover -s tests -v` (or install the package first).
+
+This implements the normal dispensing portion of #98. Full role-specific screens,
+session inactivity expiry, adjustable audio, activity browsing (#99), and a
+configurable data directory (#100) remain separate work. The entry ID is the
+existing synthetic cached identity, not a real badge reader or production login.
+
+The starter reference below contains historical examples. For the current
+transaction API, see [TRANSACTIONS.md](TRANSACTIONS.md). Access and stock changes
 now use `begin()` followed by `confirm()`/`cancel()`. The accounting-only examples
 below are historical; increase/decrease now confirm an existing active request.
 

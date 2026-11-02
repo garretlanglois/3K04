@@ -10,7 +10,7 @@ from adc.communication import deliver_pending
 from adc.controller import CabinetStateMachine
 from adc.hardware import Drawer, SimulatedDrawers
 from adc.states import Event, FaultType, State
-from adc.storage import FaultStore
+from adc.storage import FaultStore, InventoryStore
 
 
 class FaultReportingTests(unittest.TestCase):
@@ -116,13 +116,32 @@ class FaultReportingTests(unittest.TestCase):
     def test_package_entry_point_runs_monitoring_and_stops_cleanly(self):
         import runpy
         from adc import app
-        with patch.object(app, 'FaultStore', return_value=self.store), patch.object(
+        inventory = InventoryStore(Path(self.temp.name) / 'inventory.sqlite3')
+        with patch.dict('os.environ', {}, clear=True), patch('sys.argv', ['adc']), patch.object(
+            app, 'InventoryStore', return_value=inventory
+        ), patch.object(app, 'FaultStore', return_value=self.store), patch.object(
             app, 'configure_logging', return_value=self.logger
         ), patch.object(app.time, 'sleep', side_effect=KeyboardInterrupt) as sleep:
             runpy.run_module('adc', run_name='__main__')
         sleep.assert_called_once_with(0.1)
         self.assertIn('ADC state: NORMAL', self.output.getvalue())
         self.assertIn('ADC stopped.', self.output.getvalue())
+
+    def test_gui_entry_point_delegates_and_closes_stores(self):
+        from adc import app
+        inventory = InventoryStore(Path(self.temp.name) / 'inventory.sqlite3')
+        with patch.dict('os.environ', {}, clear=True), patch.object(
+            app, 'InventoryStore', return_value=inventory
+        ), patch.object(app, 'FaultStore', return_value=self.store), patch.object(
+            app, 'configure_logging', return_value=self.logger
+        ), patch('adc.ui.run_ui') as run_ui, patch.object(app.time, 'sleep') as sleep:
+            app.main(['--gui'])
+        run_ui.assert_called_once()
+        self.assertEqual(len(run_ui.call_args.args[0]), 3)
+        sleep.assert_not_called()
+        import sqlite3
+        with self.assertRaises(sqlite3.ProgrammingError):
+            inventory.pending_events()
 
 
 if __name__ == '__main__':
