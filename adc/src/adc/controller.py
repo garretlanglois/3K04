@@ -198,6 +198,31 @@ class CabinetStateMachine:
         if not self._report_hardware_problem():
             self.check_drawer_open_state()
 
+    def drawer_status(self) -> dict:
+        """Expose simulator feedback without giving the UI the hardware object."""
+        if len(self._hardware.drawers) != 1:
+            raise ValueError('The simulation requires exactly one ADC drawer')
+        drawer = self._hardware.drawers[0]
+        if drawer.sensor_failed or drawer.feedback_conflict:
+            return {'open': None, 'locked': None}
+        return {'open': drawer.isOpen, 'locked': drawer.locked}
+
+    def open_simulated_drawer(self) -> None:
+        """Simulate physical access after the transaction service grants release."""
+        self.check_hardware()
+        if not self.dispensing_allowed or self.dispense_status != 'ACTIVE':
+            raise TransitionRejected('An active request in Normal mode is required')
+        self.drawer_status()  # Validate the single-drawer simulator configuration.
+        self._hardware.drawers[0].open()
+
+    def close_simulated_drawer(self) -> None:
+        """Allow physical closure even in Fault; this does not complete a request."""
+        self.drawer_status()
+        drawer = self._hardware.drawers[0]
+        drawer.close()
+        drawer.lock()
+        self.check_hardware()
+
     def recover(self, user_id: str) -> State:
         """Explicit recovery acknowledgment using the cached maintenance role."""
         if self.dispensing is None or not self.dispensing.authorization.check_operation(user_id, 'MAINTENANCE'):

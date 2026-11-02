@@ -4,6 +4,7 @@ TODO: Load configuration, construct adapters and the controller, perform startup
 checks, and start the local interface. Keep component construction in this module
 instead of coupling the controller to concrete storage, hardware, or UI classes.
 """
+import argparse
 import time
 from pathlib import Path
 import sqlite3
@@ -55,8 +56,11 @@ def create_cabinets(logger, fault_store, inventory_store, authorization_service)
     return cabinets
 
 
-def main() -> None:
-    """Start the simulated cabinet and report its state periodically."""
+def main(argv=None) -> None:
+    """Start console monitoring or the interactive local dispensing window."""
+    parser = argparse.ArgumentParser(description='ADC simulator')
+    parser.add_argument('--gui', action='store_true', help='Open the interactive dispensing interface')
+    options = parser.parse_args(argv)
     logger = configure_logging()
     store = None
     inventory_store = None
@@ -65,7 +69,8 @@ def main() -> None:
         directory = Path(__file__).resolve().parents[2] / 'data'
         store = FaultStore(directory / 'faults.sqlite3')
         inventory_store = InventoryStore(directory / 'inventory.sqlite3')
-        cabinets = create_cabinets(logger, store, inventory_store, authorization(logger))
+        authorization_service = authorization(logger)
+        cabinets = create_cabinets(logger, store, inventory_store, authorization_service)
         url = os.environ.get('ADC_HMS_URL')
         if url:
             delivery = DeliveryWorker(directory / 'faults.sqlite3', directory / 'inventory.sqlite3',
@@ -80,6 +85,10 @@ def main() -> None:
         return
 
     try:
+        if options.gui:
+            from .ui import run_ui
+            run_ui(cabinets, authorization_service, delivery)
+            return
         next_status = time.monotonic()
         while True:
             for cabinet in cabinets:
