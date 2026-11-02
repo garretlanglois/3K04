@@ -185,6 +185,8 @@ class InventoryStore:
                         *, operation: str, user_id: str, transaction_id: str) -> InventoryTransaction:
         """Commit a confirmed movement once, with its pending event/history row.
 
+        An existing access request must match the actor, operation and quantity.
+        Hardware confirmation is the controller's responsibility.
         BEGIN IMMEDIATE serializes stock checks/updates across connections.
         Any failure rolls back both the stock update and transaction insertion.
         """
@@ -209,7 +211,7 @@ class InventoryStore:
             inventory = self.get(cabinet_id, medication_id)
             access = self.request(transaction_id)
             if access is not None:
-                if (access['status'] != 'ACTIVE' or quantity > access['requested_quantity']
+                if (access['status'] != 'ACTIVE' or quantity != access['requested_quantity']
                         or (access['cabinet_id'], access['medication_id'], access['user_id'], access['operation']) !=
                         (cabinet_id, medication_id, user_id, operation)):
                     raise ValueError('Transaction is not active or confirmation does not match its request')

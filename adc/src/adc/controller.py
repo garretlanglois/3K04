@@ -351,10 +351,10 @@ class CabinetStateMachine:
 
 
 class Dispensing:
-    """Record confirmed stock movements for an InventoryRecord or subclass.
+    """Coordinate medication access and confirmed stock movements.
 
-    This is the accounting step, not a command to unlock or remove medication.
-    Call after actual quantity confirmation and after closing/securing the drawer.
+    begin() saves intent before unlocking. confirm() requires observed drawer
+    access, matching operator confirmation, and closed/locked feedback.
     SQLite saves the new stock and transaction in the same commit.
     """
 
@@ -445,7 +445,11 @@ class Dispensing:
             raise
 
     def confirm(self, transaction_id: str, quantity: int, *, user_id: str):
-        """Confirm actual quantity after closure. Retry with the same ID if locks are settling."""
+        """Complete a matching quantity after drawer access and closure.
+
+        A quantity mismatch requires reconciliation. Incomplete drawer feedback
+        rejects completion; retry the same ID once the required feedback exists.
+        """
         try:
             request = self.store.request(transaction_id)
             if request is None or request['cabinet_id'] != self._cabinet_id or request['medication_id'] != self._medication_id:
@@ -457,11 +461,17 @@ class Dispensing:
                     operation=request['operation'], user_id=user_id, transaction_id=transaction_id)
             if request['status'] != 'ACTIVE' or self._active_id != transaction_id:
                 raise TransitionRejected('Transaction is not active; reconcile uncertain outcomes')
-            positive_quantity(quantity)
-            if quantity > request['requested_quantity']:
-                raise ValueError('Confirmed quantity exceeds the request; reconcile actual stock')
+            if type(quantity) is not int or quantity < 0:
+                raise ValueError('Confirmed quantity must be a nonnegative whole number')
             self._guard(user_id, request['operation'])
+            if quantity != request['requested_quantity']:
+                self._fault(FaultType.INVENTORY_FAULT,
+                            'Confirmed quantity differs from the authorized request; reconcile actual stock')
+                self.refresh()
+                raise TransitionRejected('Quantity mismatch: transaction UNRESOLVED; stock reconciliation required')
             drawer = self.cabinet._hardware.drawers[0]
+            if not drawer.access_observed:
+                raise TransitionRejected('Open the drawer before confirming medication handling')
             if drawer.isOpen:
                 raise TransitionRejected('Close the drawer before confirmation')
             if drawer.command_target is not True:
