@@ -1,6 +1,7 @@
-"""Issue #71: completion requires matching quantity and observed drawer access."""
+"""Regression tests for confirmed dispensing (#71) and audit before access (#72)."""
 
 import logging
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -17,7 +18,8 @@ class DispensingCompletionTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.store = InventoryStore(Path(directory.name) / 'inventory.sqlite3')
+        self.inventory_path = Path(directory.name) / 'inventory.sqlite3'
+        self.store = InventoryStore(self.inventory_path)
         self.faults = FaultStore(Path(directory.name) / 'faults.sqlite3')
         self.addCleanup(self.store.close)
         self.addCleanup(self.faults.close)
@@ -45,6 +47,48 @@ class DispensingCompletionTests(unittest.TestCase):
         self.assertEqual(self.store.get('CAB1', 'MED1').quantity, 10)
         self.assertEqual(self.store.request(transaction_id)['status'], status)
         self.assertEqual(self.store.pending_transactions(), ())
+
+    def test_authorized_request_is_committed_before_unlocking(self):
+        original_unlock = self.drawer.unlock
+        observed_events = []
+
+        def inspect_before_unlock():
+            observer = InventoryStore(self.inventory_path)
+            try:
+                events = observer.pending_events()
+                self.assertEqual(len(events), 1)
+                event = events[0]
+                self.assertEqual(event['event_type'], 'REQUEST_AUTHORIZED')
+                self.assertEqual(event['decision'], 'AUTHORIZED')
+                self.assertEqual(event['requested_quantity'], 2)
+                self.assertEqual(observer.request(event['transaction_id'])['status'], 'ACTIVE')
+                self.assertEqual(observer.get('CAB1', 'MED1').quantity, 10)
+                self.assertEqual(observer.pending_transactions(), ())
+                self.assertTrue(self.drawer.locked)
+                observed_events.append(event)
+            finally:
+                observer.close()
+            original_unlock()
+
+        with patch.object(self.drawer, 'unlock', side_effect=inspect_before_unlock) as unlock:
+            transaction_id = self.begin()
+        unlock.assert_called_once()
+        self.assertEqual(observed_events[0]['transaction_id'], transaction_id)
+        self.assertFalse(self.drawer.locked)
+
+    def test_audit_failure_prevents_unlock_and_enters_storage_fault(self):
+        with patch.object(self.store, '_event', side_effect=sqlite3.OperationalError('Audit unavailable')):
+            with patch.object(self.drawer, 'unlock', wraps=self.drawer.unlock) as unlock:
+                with self.assertRaises(sqlite3.OperationalError):
+                    self.begin()
+        unlock.assert_not_called()
+        self.assertTrue(self.drawer.locked)
+        self.assertIs(self.cabinet.state, State.FAULT)
+        self.assertTrue(any(f.fault_type is FaultType.STORAGE_FAULT for f in self.cabinet.active_faults))
+        self.assertIsNone(self.store.request(self.service.last_transaction_id))
+        self.assertEqual(self.store.pending_events(), ())
+        self.assertEqual(self.store.pending_transactions(), ())
+        self.assertEqual(self.store.get('CAB1', 'MED1').quantity, 10)
 
     def test_dispense_changes_stock_only_after_explicit_matching_confirmation(self):
         transaction_id = self.begin()
