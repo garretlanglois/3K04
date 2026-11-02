@@ -1,0 +1,17 @@
+{
+  "users_by_role": {
+    "nurse": [
+      { "user_id": "TEST-NURSE-001", "authenticated": true },
+      { "user_id": "TEST-NURSE-002", "authenticated": true },
+      { "user_id": "TEST-NURSE-003", "authenticated": false }
+    ],
+    "pharmacist": [
+      { "user_id": "TEST-PHARMACIST-001", "authenticated": true },
+      { "user_id": "TEST-PHARMACIST-002", "authenticated": false }
+    ],
+    "technician": [
+      { "user_id": "TEST-TECHNICIAN-001", "authenticated": true },
+      { "user_id": "TEST-TECHNICIAN-002", "authenticated": false }
+    ]
+  }
+}

@@ -1,0 +1,130 @@
+# Current transaction and fault workflow
+
+This guide supersedes the earlier accounting-only examples in README.md.
+`Dispensing` now connects access and inventory through a saved transaction ID.
+
+## Normal operation
+
+The medication subclasses and `create_cabinets()` remain in `adc.app`. Each ADC
+has one drawer, its own mode and one configured medication. `InventoryRecord`
+is still the base class; saved SQLite counts override template starting counts.
+
+With a configured controller (`cabinet`) and its `dispensing` service:
+
+```python
+service = cabinet.dispensing
+request = service.begin(2, user_id='TEST-NURSE-001')
+transaction_id = request['transaction_id']
+
+# Simulation controls only: the real UI would obtain operator/sensor feedback.
+drawer = cabinet._hardware.drawers[0]
+drawer.open()
+# Operator removes medication and confirms the actual quantity.
+drawer.close()
+result = service.confirm(transaction_id, 2, user_id='TEST-NURSE-001')
+print(result.quantity_before, result.quantity_after)
+```
+
+For restocking, use `begin(12, user_id='TEST-PHARMACIST-001', operation='RESTOCK')`
+and confirm the actual replenished quantity in the same way.
+
+`begin()` checks cached permission, Normal mode, hardware, stock and quantity
+limits, then commits intent before issuing an unlock. It does not change stock.
+`confirm()` checks the actor, requested quantity, safe hardware and mode, issues a
+relock if needed, then commits the inventory delta and completion record together.
+With delayed feedback, it asks you to wait/retry rather than pretending locking
+succeeded. Monitoring must continue while waiting.
+
+`decrease()`/`dispense()` and `increase()`/`restock()` now confirm an existing active
+operation of the matching kind. They cannot bypass `begin()`. Retries must use
+the original transaction ID. A repeated completed ID reports its stored result;
+it never repeats an actuator action or inventory deduction. Only positive whole
+confirmed quantities up to the requested quantity are accepted.
+
+## Cancellation, faults and restart
+
+Use `service.cancel(transaction_id, user_id=...)` to cancel. Once access may have
+occurred, cancellation/fault/restart is conservative: the request becomes
+`UNRESOLVED`, with no fabricated inventory deduction or automatic replay.
+A failed unlock with positive locked/unopened feedback can be marked `FAILED`.
+An intent saved before any possible access can be cancelled on startup.
+
+An unresolved request blocks new standard operations and recovery. The last
+recorded stock remains visible but is unverified until reconciliation. Inspect
+`service.store.open_requests(cabinet.cabinet_id)` to find affected requests.
+
+After clearing hardware failures and closing the drawer, an authorized stock
+manager confirms a physical count:
+
+```python
+service.reconcile(transaction_id, 38, user_id='TEST-PHARMACIST-001',
+                  reason='Physical count after interrupted retrieval')
+cabinet.recover('TEST-TECHNICIAN-001')
+```
+
+Reconciliation saves the new count and a linked adjustment event while preserving
+original evidence. It does not itself clear Fault. Maintenance recovery verifies
+inventory/storage, the absence of unresolved requests, cleared hardware signals,
+and closed/locked feedback, records actor acknowledgement, then runs self-test.
+Do not put patient names or clinical details in free-text reasons.
+
+## Feedback simulation
+
+The polling loop calls `check_hardware()` every 0.1 s. Status reports remain at
+10 s. The demo uses a documented 1 s command-feedback deadline (a refinement for
+the simple simulator, not a hard-real-time execution guarantee).
+
+- `drawer.simulate_unlock_failure()` / `simulate_lock_failure()` keep subsequent
+  commands from changing feedback. Pass `False` to clear the injection.
+- `drawer.unlock_response_delay = 2` / `lock_response_delay = 2` demonstrate a
+  missed feedback deadline. Reset to `0` for normal instant simulated feedback.
+- `drawer.sensor_failed = True` reports unavailable feedback.
+- `drawer.feedback_conflict = True` reports contradictory feedback.
+- `drawer.simulate_unexpected_unlock()` changes feedback without a command.
+- `drawer.startup_error = True` and `critical_hazard = True` provide startup and
+  hazard signals.
+
+Faults have IDs, original EST detection times and, where applicable, a linked
+transaction ID. They are displayed, logged and persisted once per active fault
+type. Safety commands are requested before transaction-abort database writes.
+An open/damaged drawer is reported unsecured; software never claims to close it.
+Invalid user requests are ordinary rejections. Invalid stored inventory/config
+and database failures enter Fault. Fix data/storage before requesting recovery.
+
+## Pending delivery and a local mock HMS
+
+Faults, completed stock movements, cancellation/abort outcomes and reconciliation
+events are retained until their exact event IDs are acknowledged. Resolution of
+a hardware fault is separate from delivery acknowledgement.
+
+Start the local demo receiver in one terminal (package installed):
+
+```powershell
+python -m adc.mock_hms
+```
+
+Then start ADC in another terminal:
+
+```powershell
+$env:ADC_HMS_URL = 'http://127.0.0.1:8765/events'
+$env:ADC_HMS_TOKEN = 'demo-token'
+python -m adc
+```
+
+The receiver listens on loopback, commits each event once to
+`adc/data/mock_hms.sqlite3`, then returns its matching ACK. It rejects a duplicate
+ID carrying changed data. The shared demo token is checked on incoming requests.
+The transport is demo HTTP JSON, not the future team-agreed ZeroMQ/HMS protocol.
+Use real authentication/TLS and the agreed adapter before connecting to a real HMS.
+
+With no URL the ADC operates offline. With a URL, a background worker owns its
+own SQLite connections, tries new delivery every 0.2 s, and retries connection
+failures after 10 s. Individual HTTP calls have a 1 s timeout; they do not block
+the monitoring thread. Stop/restart the receiver to demonstrate retention and
+reconnection. The real HMS backend still needs an implementation of this adapter
+or a replacement `FaultSender`/event sender using the agreed protocol.
+
+Runtime databases are ignored by Git. Existing databases gain the new tables and
+fault transaction-ID column without resetting inventory or deleting fault history.
+This prototype does not implement finite queue-capacity management, dose schedules,
+or the full GUI; those are separate requirements.

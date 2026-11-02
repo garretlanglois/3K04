@@ -37,3 +37,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# ADC runtime data
+/adc/data/*.sqlite3*
+/adc/src/adc/logs/
+__pycache__/
