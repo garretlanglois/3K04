@@ -38,8 +38,12 @@ succeeded. Monitoring must continue while waiting.
 `decrease()`/`dispense()` and `increase()`/`restock()` now confirm an existing active
 operation of the matching kind. They cannot bypass `begin()`. Retries must use
 the original transaction ID. A repeated completed ID reports its stored result;
-it never repeats an actuator action or inventory deduction. Only positive whole
-confirmed quantities up to the requested quantity are accepted.
+it never repeats an actuator action or inventory deduction. Completion requires
+observed drawer opening for the current request, followed by closed/locked
+feedback and an operator-confirmed whole quantity equal to the request.
+A confirmed quantity mismatch (including zero) leaves stock unverified and enters
+Fault with an UNRESOLVED transaction; it requires authorized reconciliation.
+Negative or non-integer confirmation input is rejected without completing the request.
 
 ## Cancellation, faults and restart
 
