@@ -26,4 +26,8 @@ export async function register() {
   // Connects to the ZeroMQ proxy to talk to the ADCs.
   const { startAdcLink } = await import("./lib/adc/adcLink");
   startAdcLink();
+
+  // Time-based checks, such as marking silent ADCs Offline.
+  const { startTimers } = await import("./lib/timers");
+  startTimers();
 }

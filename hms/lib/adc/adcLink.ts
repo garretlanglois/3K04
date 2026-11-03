@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-10-31
+ * Last modified: 2026-11-03
  * Purpose: The HMS side of the ZeroMQ link to the ADCs. Connects a DEALER
  * socket to the proxy (zmq/proxy.mts), stores each ADC message through
  * adcIngest.ts, and replies with an ACK or NACK addressed to that ADC.
@@ -63,9 +63,7 @@ export async function stopAdcLink(): Promise<void> {
   setProxyStatus("DISCONNECTED");
 }
 
-// Sends a JSON message to one ADC, addressed by its cabinet ID.
-// If that ADC isn't connected, the proxy drops the message.
-export function sendToAdc(cabinetId: string, message: object): Promise<void> {
+function sendToAdc(cabinetId: string, message: object): Promise<void> {
   return send([cabinetId, JSON.stringify(message)]);
 }
 
@@ -114,7 +112,11 @@ async function handleFrames(frames: Buffer[]): Promise<void> {
     case "duplicate": {
       const { message } = result;
       if (ACKNOWLEDGED_MESSAGE_TYPES.includes(message.message_type)) {
-        await reply(cabinetId, "ACK", { reply_to: message.message_id });
+        await sendMessage(cabinetId, "ACK", { reply_to: message.message_id });
+      }
+      // Back from Offline: ask for its current status (HMS-FR-007).
+      if (result.reconnected) {
+        await sendMessage(cabinetId, "STATUS_REQUEST", {});
       }
       return;
     }
@@ -122,7 +124,7 @@ async function handleFrames(frames: Buffer[]): Promise<void> {
       console.warn(
         `[adc-link] rejected message from ${cabinetId}: ${result.code} ${result.error}`,
       );
-      await reply(cabinetId, "NACK", {
+      await sendMessage(cabinetId, "NACK", {
         reply_to: result.messageId,
         error_code: result.code,
         error: result.error,
@@ -133,11 +135,11 @@ async function handleFrames(frames: Buffer[]): Promise<void> {
   }
 }
 
-// Sends an ACK or NACK with the common message header (INT-FR-001),
-// addressed to one cabinet (INT-FR-004).
-function reply(
+// Sends a message with the common header (INT-FR-001), addressed to one
+// cabinet (INT-FR-004). If that ADC isn't connected, the proxy drops it.
+export function sendMessage(
   cabinetId: string,
-  messageType: "ACK" | "NACK",
+  messageType: string,
   payload: object,
 ): Promise<void> {
   return sendToAdc(cabinetId, {
