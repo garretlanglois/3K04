@@ -46,6 +46,8 @@ export async function createUser(
     password: string;
     role: string;
     badgeId?: string;
+    // The IT Admin creating it; none from the command line.
+    createdBy?: string;
   },
   now: number = nowSeconds(),
 ): Promise<string> {
@@ -94,6 +96,7 @@ export async function createUser(
       now,
     );
     await logAction(db, {
+      userId: input.createdBy ?? null,
       action: "USER_CREATED",
       targetType: "USER",
       targetId: userId,

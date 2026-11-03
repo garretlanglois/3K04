@@ -23,9 +23,10 @@ npm run dev:all
 ```
 
 The dashboard opens at [http://localhost:3000](http://localhost:3000) and asks
-you to sign in. There is no account screen yet, so create accounts from the
-command line (you'll be asked for the password, which needs at least 12
-characters):
+you to sign in. IT Admins create accounts, change roles and passwords, and
+disable accounts on the Administration page. To create the first account,
+use the command line (you'll be asked for the password, which needs at least
+12 characters):
 
 ```bash
 npm run create-user -- --username jsmith --role IT_ADMIN

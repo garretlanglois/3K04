@@ -46,6 +46,7 @@ beforeAll(async () => {
   const dbModule = await import("../lib/db");
   const auth = await import("../lib/auth");
   const registry = await import("../lib/registry");
+  const accounts = await import("../lib/accounts");
   const cabinets = await import("../lib/cabinets");
   const history = await import("../lib/history");
   const { GET: historyGet } = await import("../app/api/history/route");
@@ -71,6 +72,7 @@ beforeAll(async () => {
   }
 
   let registered = 0;
+  let created = 0;
   attempts = {
     // Signed-in users of every role can read these; there's no gate beyond
     // signing in, so the attempt just has to work.
@@ -90,6 +92,25 @@ beforeAll(async () => {
       ),
     INVENTORY_REPORTS: ({ cookie }) =>
       callApi(reportsGet, "/api/reports?cabinets=ROLE-TEST-1", cookie),
+    MANAGE_ACCOUNTS: async ({ user }) => {
+      const username = `role.created.${++created}`;
+      try {
+        await accounts.createAccount(
+          user,
+          username,
+          "Role-Test-Password-2026",
+          "NURSE",
+        );
+        return true;
+      } catch (err) {
+        expect((err as Error).message).toMatch(/^Access denied\./);
+        // No account was created.
+        expect(
+          await db.get("SELECT 1 FROM users WHERE username = ?", username),
+        ).toBeUndefined();
+        return false;
+      }
+    },
     EDIT_REGISTRY: async ({ user }) => {
       const cabinetId = `ROLE-TEST-${++registered}`;
       try {
