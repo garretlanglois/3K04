@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-10-31
+ * Last modified: 2026-11-02
  * Purpose: GET /api/history searches stored ADC events and HMS action
  * records (HMS-FR-005, US-HMS-04).
  *
@@ -14,47 +14,14 @@
  *   503 { error, retry: true }  the database timed out or failed
  */
 
-import { HistoryUnavailableError, searchHistory } from "@/lib/history";
+import { guardedGet } from "@/lib/apiRoute";
+import { searchHistory } from "@/lib/history";
 import { parseHistoryFilters } from "@/lib/historyFilters";
-import { AccessDeniedError, requirePermission } from "@/lib/permissions";
-import { getRequestUser } from "@/lib/session";
 
-export async function GET(request: Request): Promise<Response> {
-  const user = await getRequestUser(request);
-  if (!user) {
-    return Response.json(
-      { error: "Your session has ended. Sign in again." },
-      { status: 401 },
-    );
-  }
-
-  // Only roles allowed to search history (HMS-FR-005, HMS-FR-008).
-  try {
-    await requirePermission(user, "SEARCH_HISTORY", { type: "HISTORY" });
-  } catch (err) {
-    if (err instanceof AccessDeniedError) {
-      return Response.json({ error: err.message }, { status: 403 });
-    }
-    throw err;
-  }
-
+export const GET = guardedGet("SEARCH_HISTORY", "HISTORY", async (request) => {
   const check = parseHistoryFilters(new URL(request.url).searchParams);
   if (!check.ok) {
     return Response.json({ error: check.error }, { status: 400 });
   }
-
-  try {
-    return Response.json(await searchHistory(check.filters));
-  } catch (err) {
-    if (err instanceof HistoryUnavailableError) {
-      return Response.json(
-        {
-          error: `${err.message} Please try again.`,
-          retry: true,
-        },
-        { status: 503 },
-      );
-    }
-    throw err;
-  }
-}
+  return Response.json(await searchHistory(check.filters));
+});

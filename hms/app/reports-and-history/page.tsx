@@ -3,8 +3,8 @@
  * Last modified: 2026-11-02
  * Purpose: Reports & History page, in two tabs. History lets staff search
  * stored ADC events and HMS action records by date, cabinet, user,
- * medication and event type (HMS-FR-005, US-HMS-04). Reports will hold
- * the inventory reports (HMS-FR-001). The open tab is kept in the URL
+ * medication and event type (HMS-FR-005, US-HMS-04). Reports builds
+ * inventory reports for chosen ADCs (HMS-FR-001, US-HMS-03). The open tab is kept in the URL
  * (?tab=history or ?tab=reports), so each one can be linked to.
  */
 
@@ -12,6 +12,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { HistoryBrowser } from "@/components/HistoryBrowser";
+import { ReportBrowser } from "@/components/ReportBrowser";
 import { checkAccess } from "@/lib/checkAccess";
 import {
   getHistoryFilterOptions,
@@ -82,14 +83,7 @@ async function HistoryTab() {
   const denied = await checkAccess("SEARCH_HISTORY", "HISTORY");
   if (denied) return denied;
 
-  let options: HistoryFilterOptions | null;
-  try {
-    options = await getHistoryFilterOptions();
-  } catch {
-    // The page still loads; it shows an error with a retry button.
-    options = null;
-  }
-  return <HistoryBrowser options={options} />;
+  return <HistoryBrowser options={await loadOptions()} />;
 }
 
 async function ReportsTab() {
@@ -98,12 +92,11 @@ async function ReportsTab() {
   const denied = await checkAccess("INVENTORY_REPORTS", "REPORTS");
   if (denied) return denied;
 
-  return (
-    <section aria-labelledby="inventory-reports" className="max-w-2xl">
-      <h2 id="inventory-reports" className="mb-2 text-xl font-semibold">
-        Inventory reports
-      </h2>
-      <p>Inventory reports aren&apos;t available yet.</p>
-    </section>
-  );
+  return <ReportBrowser cabinets={(await loadOptions())?.cabinets ?? null} />;
+}
+
+// The lists for the forms (cabinets, users...), or null if they couldn't
+// be read. The page still loads; it shows an error with a retry button.
+async function loadOptions(): Promise<HistoryFilterOptions | null> {
+  return getHistoryFilterOptions().catch(() => null);
 }

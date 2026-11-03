@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-10-31
+ * Last modified: 2026-11-02
  * Purpose: Reads the registered ADCs and their latest status for the
  * dashboard (HMS-FR-011): ward, connection state, mode, active alarm
  * count, last message time and whether their configuration is current.
@@ -91,7 +91,10 @@ export async function getCabinetOverview(): Promise<{
 // An ADC is Online only if a valid message arrived within N_MISS
 // heartbeats (HMS-FR-006). The stored state can't be trusted alone,
 // because nothing marks a silent ADC Offline in the database yet.
-function connectionState(row: Row, now: number): ConnectionState {
+export function connectionState(
+  row: Pick<Row, "connection_state" | "last_valid_message_at">,
+  now: number,
+): ConnectionState {
   if (row.connection_state === "DATA_ERROR") return "DATA_ERROR";
   const heardRecently =
     row.last_valid_message_at !== null &&

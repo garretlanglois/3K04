@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-10-31
+ * Last modified: 2026-11-02
  * Purpose: Searches stored ADC events and HMS action records for the
  * Reports & History page (HMS-FR-005, US-HMS-04). Searches use their own
  * read-only connection: it can never edit or delete records (HMS-NFR-017),
@@ -217,9 +217,10 @@ function buildSearch(filters: HistoryFilters): {
   return { sql, params };
 }
 
-// Runs a read, stopping it if it takes longer than timeoutMs. Any failure
+// Runs a read on the read-only connection (also used by inventory
+// reports), stopping it if it takes longer than timeoutMs. Any failure
 // becomes a HistoryUnavailableError so the page can offer a retry.
-async function runWithTimeout<T>(
+export async function runWithTimeout<T>(
   read: (db: Database) => Promise<T>,
   timeoutMs: number,
 ): Promise<T> {
