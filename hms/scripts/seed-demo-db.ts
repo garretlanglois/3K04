@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-11-02
+ * Last modified: 2026-11-03
  * Purpose: Builds a database file for demonstrating the HMS, filled with
  * pre-made ADCs and their history: wards, medications, staff accounts,
  * ten cabinets in different states, 35 days of dispensing events, alarms,
@@ -662,6 +662,7 @@ async function seedDemoData(
       t: number,
     ) => {
       if (!drawer.lowAlarm) return;
+      // Cleared and acknowledged, so it's off the active list (HMS-FR-012).
       await raiseAlarm({
         cabinetId: cabinet.id,
         wardId: cabinet.wardId,
@@ -670,6 +671,8 @@ async function seedDemoData(
         raisedAt: drawer.lowAlarm.raisedAt,
         medicationId: drawer.med.id,
         clearedAt: t,
+        acknowledgedBy: pick(dispensers),
+        acknowledgedAt: Math.min(drawer.lowAlarm.raisedAt + 20 * MINUTE, t),
       });
       drawer.lowAlarm = null;
     };

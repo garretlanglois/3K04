@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-11-02
+ * Last modified: 2026-11-03
  * GitHub issues:
  *   #12 [HMS-FR-008] Role-based Access
  *       https://github.com/garretlanglois/3K04/issues/12
@@ -47,6 +47,7 @@ beforeAll(async () => {
   const auth = await import("../lib/accounts/auth");
   const registry = await import("../lib/adc/registry");
   const accounts = await import("../lib/accounts/accounts");
+  const alarms = await import("../lib/dashboard/alarms");
   const cabinets = await import("../lib/dashboard/cabinets");
   const { GET: historyGet } = await import("../app/api/history/route");
   const { GET: reportsGet } = await import("../app/api/reports/route");
@@ -70,6 +71,11 @@ beforeAll(async () => {
     });
   }
 
+  // A ward and an alarm per attempt, for acknowledging.
+  await db.run(
+    "INSERT INTO wards (ward_id, name) VALUES ('ROLE-WARD', 'Role ward')",
+  );
+  let alarmCount = 0;
   let registered = 0;
   let created = 0;
   attempts = {
@@ -91,6 +97,39 @@ beforeAll(async () => {
       ),
     INVENTORY_REPORTS: ({ cookie }) =>
       callApi(reportsGet, "/api/reports?cabinets=ROLE-TEST-1", cookie),
+    ACKNOWLEDGE_ALARMS: async ({ user }) => {
+      const alarmId = `ROLE-ALARM-${++alarmCount}`;
+      await db.run(
+        `INSERT INTO alarms (alarm_id, ward_id, type, severity, raised_at, received_at)
+         VALUES (?, 'ROLE-WARD', 'TEST', 'WARNING', ?, ?)`,
+        alarmId,
+        now,
+        now,
+      );
+      try {
+        await alarms.acknowledgeAlarm(user, alarmId);
+        return true;
+      } catch (err) {
+        expect((err as Error).message).toMatch(/^Access denied\./);
+        // The alarm is still unacknowledged.
+        expect(
+          await db.get(
+            "SELECT acknowledged_at FROM alarms WHERE alarm_id = ?",
+            alarmId,
+          ),
+        ).toEqual({ acknowledged_at: null });
+        return false;
+      }
+    },
+    // Charge nurses get escalated alarms put in front of them.
+    RECEIVE_ESCALATIONS: ({ user }) =>
+      alarms.escalatedFor(user, []).then(
+        () => true,
+        (err) => {
+          expect(err.message).toMatch(/^Access denied\./);
+          return false;
+        },
+      ),
     MANAGE_ACCOUNTS: async ({ user }) => {
       const username = `role.created.${++created}`;
       try {
