@@ -13,7 +13,6 @@
  */
 
 import { guardedGet } from "@/lib/history/apiRoute";
-import { logAction, withTransaction } from "@/lib/db";
 import { getInventoryReports } from "@/lib/history/reports";
 
 export const GET = guardedGet(
@@ -30,17 +29,7 @@ export const GET = guardedGet(
         { status: 400 },
       );
     }
-    const reports = await getInventoryReports(cabinetIds);
-    await withTransaction((db) =>
-      logAction(db, {
-        userId: user.userId,
-        action: "INVENTORY_REPORT",
-        targetType: "CABINETS",
-        outcome: "SUCCESS",
-        details: { cabinet_ids: cabinetIds },
-        now: Math.floor(Date.now() / 1000),
-      }),
-    );
+    const reports = await getInventoryReports(cabinetIds, user.userId);
     return Response.json({ reports });
   },
 );

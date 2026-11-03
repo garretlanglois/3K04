@@ -238,15 +238,15 @@ async function search(
   return { status: response.status, body: await response.json() };
 }
 
-// The fields a seeded record can be matched on.
-function summary(record: SeededRecord | HistoryRecord): SeededRecord {
+// A search result in the same form as a seeded record, to compare them.
+function summary(record: HistoryRecord): SeededRecord {
   return {
     source: record.source,
-    cabinet_id: record.cabinet_id!,
-    user_id: record.user_id!,
-    medication_id: record.medication_id!,
-    event_type: record.event_type,
-    occurred_at: record.occurred_at,
+    cabinet_id: record.cabinetId!,
+    user_id: record.userId!,
+    medication_id: record.medicationId!,
+    event_type: record.eventType,
+    occurred_at: record.occurredAt,
   };
 }
 
@@ -323,7 +323,7 @@ describe("#9 HMS-FR-005: Retrieve Records", () => {
       expected.slice(0, HISTORY_MAX_RECORDS),
     );
     expect(
-      new Set(result.records.map((r) => r.cabinet_id)).size,
+      new Set(result.records.map((r) => r.cabinetId)).size,
     ).toBeGreaterThan(1);
   });
 
@@ -427,18 +427,18 @@ describe("#60 US-HMS-04: Centralized historical log viewing", () => {
     expect(records).toHaveLength(1);
     expect(records[0]).toMatchObject({
       source: "ADC_EVENT",
-      cabinet_id: "ADC-07",
-      ward_id: "WARD-B",
-      user_id: "USER-3",
+      cabinetId: "ADC-07",
+      wardId: "WARD-B",
+      userId: "USER-3",
       username: "user3",
-      medication_id: "MED-5",
-      medication_name: "Medication 5",
-      event_type: "OFFLINE_DISPENSE",
+      medicationId: "MED-5",
+      medicationName: "Medication 5",
+      eventType: "OFFLINE_DISPENSE",
       quantity: 1,
-      occurred_at: occurredAt,
+      occurredAt: occurredAt,
     });
     // Stored when the cabinet reconnected, days after it happened.
-    expect(records[0].received_at).toBeGreaterThanOrEqual(end);
+    expect(records[0].receivedAt).toBeGreaterThanOrEqual(end);
   });
 
   test("a search that times out returns an error that asks to retry", async () => {

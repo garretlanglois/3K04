@@ -8,31 +8,35 @@
  */
 
 import { HISTORY_MAX_RECORDS, T_HISTORY_MS } from "../../conf/constants";
-import { selectHistory, selectHistoryFilterOptions } from "../db";
+import {
+  selectHistory,
+  selectHistoryFilterOptions,
+  type HistoryRow,
+} from "../db";
 import type { HistoryFilters } from "./historyFilters";
 
 export type HistoryRecord = {
-  // ADC_EVENT rows come from event_records, HMS_ACTION rows from
-  // user_action_logs.
+  // ADC_EVENT: an event an ADC reported. HMS_ACTION: something done on the
+  // HMS, such as a login or a registry edit.
   source: "ADC_EVENT" | "HMS_ACTION";
-  record_id: number;
-  cabinet_id: string | null;
-  ward_id: string | null;
-  user_id: string | null;
+  recordId: number;
+  cabinetId: string | null;
+  wardId: string | null;
+  userId: string | null;
   username: string | null;
-  medication_id: string | null;
-  medication_name: string | null;
-  order_id: string | null;
-  event_type: string;
+  medicationId: string | null;
+  medicationName: string | null;
+  orderId: string | null;
+  eventType: string;
   quantity: number | null;
   // SUCCESS, DENIED or FAILED for HMS actions; null for ADC events.
   outcome: string | null;
   // When it happened on the ADC or HMS, in Unix seconds.
-  occurred_at: number;
-  // When the HMS stored it. Much later than occurred_at for events the ADC
+  occurredAt: number;
+  // When the HMS stored it. Much later than occurredAt for events the ADC
   // buffered while offline.
-  received_at: number;
-  details_json: string;
+  receivedAt: number;
+  details: Record<string, unknown>;
 };
 
 export type HistoryResult = {
@@ -42,9 +46,9 @@ export type HistoryResult = {
 };
 
 export type HistoryFilterOptions = {
-  cabinets: { cabinet_id: string; ward_id: string }[];
-  users: { user_id: string; username: string }[];
-  medications: { medication_id: string; name: string }[];
+  cabinets: { cabinetId: string; wardId: string }[];
+  users: { userId: string; username: string }[];
+  medications: { medicationId: string; name: string }[];
   eventTypes: string[];
 };
 
@@ -57,12 +61,44 @@ export async function searchHistory(
   // One extra row shows whether there were more than the limit.
   const rows = await selectHistory(filters, HISTORY_MAX_RECORDS + 1, timeoutMs);
   return {
-    records: rows.slice(0, HISTORY_MAX_RECORDS),
+    records: rows.slice(0, HISTORY_MAX_RECORDS).map(toRecord),
     truncated: rows.length > HISTORY_MAX_RECORDS,
   };
 }
 
 // The values offered in the page's filter lists.
-export function getHistoryFilterOptions(): Promise<HistoryFilterOptions> {
-  return selectHistoryFilterOptions(T_HISTORY_MS);
+export async function getHistoryFilterOptions(): Promise<HistoryFilterOptions> {
+  const rows = await selectHistoryFilterOptions(T_HISTORY_MS);
+  return {
+    cabinets: rows.cabinets.map((c) => ({
+      cabinetId: c.cabinet_id,
+      wardId: c.ward_id,
+    })),
+    users: rows.users.map((u) => ({ userId: u.user_id, username: u.username })),
+    medications: rows.medications.map((m) => ({
+      medicationId: m.medication_id,
+      name: m.name,
+    })),
+    eventTypes: rows.eventTypes,
+  };
+}
+
+function toRecord(row: HistoryRow): HistoryRecord {
+  return {
+    source: row.source,
+    recordId: row.record_id,
+    cabinetId: row.cabinet_id,
+    wardId: row.ward_id,
+    userId: row.user_id,
+    username: row.username,
+    medicationId: row.medication_id,
+    medicationName: row.medication_name,
+    orderId: row.order_id,
+    eventType: row.event_type,
+    quantity: row.quantity,
+    outcome: row.outcome,
+    occurredAt: row.occurred_at,
+    receivedAt: row.received_at,
+    details: JSON.parse(row.details_json),
+  };
 }

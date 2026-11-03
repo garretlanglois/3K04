@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "demo": "node scripts/demo.mts",
     "dev:all": "concurrently --kill-others --names proxy,next --prefix-colors cyan,magenta \"npm:proxy\" \"npm:dev\"",
     "build": "next build",
     "start": "next start",

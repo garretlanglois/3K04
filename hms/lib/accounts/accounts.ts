@@ -18,14 +18,19 @@ import { hashPassword } from "./password";
 import { requirePermission } from "./permissions";
 
 export type Account = {
-  user_id: string;
+  userId: string;
   username: string;
   role: string;
-  is_active: 0 | 1;
+  active: boolean;
 };
 
-export function listAccounts(): Promise<Account[]> {
-  return listUsers();
+export async function listAccounts(): Promise<Account[]> {
+  return (await listUsers()).map((u) => ({
+    userId: u.user_id,
+    username: u.username,
+    role: u.role,
+    active: u.is_active === 1,
+  }));
 }
 
 export async function createAccount(
