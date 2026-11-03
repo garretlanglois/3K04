@@ -96,18 +96,18 @@ export async function runLoad(o: LoadOptions): Promise<LoadResult> {
       ),
     );
   }
-  timers.push(
-    setInterval(() => {
-      for (const adc of adcs) {
-        for (let i = 0; i < o.burstSize; i++) {
-          eventsSent++;
-          void adc.send("EVENT", {
-            records: [{ event_type: "LOAD_TEST", details: { n: i } }],
-          });
-        }
+  const burst = () => {
+    for (const adc of adcs) {
+      for (let i = 0; i < o.burstSize; i++) {
+        eventsSent++;
+        void adc.send("EVENT", {
+          records: [{ event_type: "LOAD_TEST", details: { n: i } }],
+        });
       }
-    }, o.burstMs),
-  );
+    }
+  };
+  // One burst once the ADCs have connected, then one every burstMs.
+  timers.push(setTimeout(burst, 1000), setInterval(burst, o.burstMs));
 
   await new Promise((resolve) => setTimeout(resolve, o.seconds * 1000));
   for (const timer of timers) clearInterval(timer);
