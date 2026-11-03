@@ -86,7 +86,7 @@ export const FUNCTIONS = {
   VIEW_INVENTORY: {
     label: "View inventory and cabinets that need restocking",
     roles: ["PHARMACY_TECHNICIAN", "PHARMACIST"],
-    available: false,
+    available: true,
     source: "HMS-FR-010, SH03, SH04",
   },
   INVENTORY_REPORTS: {

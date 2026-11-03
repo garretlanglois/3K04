@@ -1438,6 +1438,74 @@ export async function clearConnectionAlarms(
 }
 
 // =====================================================================
+// Low stock (HMS-FR-010)
+// =====================================================================
+
+// Raises LOW_STOCK for each medication the cabinet holds at or below its
+// PAR_MIN (summed over drawers) that hasn't got one, and clears the alarm
+// for each that is back above it.
+export async function syncLowStockAlarms(
+  db: Database,
+  cabinetId: string,
+  at: number,
+): Promise<void> {
+  const stock = `
+    SELECT i.cabinet_id, c.ward_id, i.medication_id,
+           SUM(i.quantity) <= m.par_min AS low
+    FROM inventory i
+    JOIN medications m ON m.medication_id = i.medication_id
+    JOIN cabinets c ON c.cabinet_id = i.cabinet_id
+    WHERE i.cabinet_id = $cabinet
+    GROUP BY i.medication_id`;
+  const activeAlarm = `
+    SELECT 1 FROM alarms a WHERE a.type = 'LOW_STOCK' AND a.cleared_at IS NULL
+      AND a.cabinet_id = s.cabinet_id AND a.medication_id = s.medication_id`;
+  await db.run(
+    `INSERT INTO alarms
+       (alarm_id, cabinet_id, ward_id, medication_id, type, severity,
+        raised_at, received_at)
+     SELECT 'HMS-' || lower(hex(randomblob(16))), s.cabinet_id, s.ward_id,
+            s.medication_id, 'LOW_STOCK', 'WARNING', $at, $at
+     FROM (${stock}) s WHERE s.low AND NOT EXISTS (${activeAlarm})`,
+    { $cabinet: cabinetId, $at: at },
+  );
+  await db.run(
+    `UPDATE alarms SET cleared_at = $at
+     WHERE type = 'LOW_STOCK' AND cleared_at IS NULL AND cabinet_id = $cabinet
+       AND medication_id IN (SELECT medication_id FROM (${stock}) WHERE NOT low)`,
+    { $cabinet: cabinetId, $at: at },
+  );
+}
+
+export type RestockRow = {
+  cabinet_id: string;
+  ward_name: string;
+  medication: string;
+  quantity: number;
+  par_min: number;
+  connection_state: ConnectionStateValue | null;
+  last_valid_message_at: number | null;
+};
+
+// Each medication with an uncleared LOW_STOCK alarm, with its count.
+export async function selectRestockList(): Promise<RestockRow[]> {
+  return (await getDb()).all<RestockRow[]>(
+    `SELECT a.cabinet_id, w.name AS ward_name, m.name AS medication,
+            (SELECT COALESCE(SUM(i.quantity), 0) FROM inventory i
+             WHERE i.cabinet_id = a.cabinet_id
+               AND i.medication_id = a.medication_id) AS quantity,
+            m.par_min, s.connection_state, s.last_valid_message_at
+     FROM alarms a
+     JOIN wards w ON w.ward_id = a.ward_id
+     JOIN medications m ON m.medication_id = a.medication_id
+     JOIN cabinets c ON c.cabinet_id = a.cabinet_id AND c.is_active = 1
+     LEFT JOIN cabinet_status s ON s.cabinet_id = a.cabinet_id
+     WHERE a.type = 'LOW_STOCK' AND a.cleared_at IS NULL
+     ORDER BY a.cabinet_id, m.name`,
+  );
+}
+
+// =====================================================================
 // Dose orders (HMS-FR-020) and missed doses (HMS-FR-009). Orders hold no
 // patient information (HMS-NFR-009).
 // =====================================================================

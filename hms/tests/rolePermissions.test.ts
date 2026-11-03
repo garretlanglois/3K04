@@ -49,6 +49,7 @@ beforeAll(async () => {
   const accounts = await import("../lib/accounts/accounts");
   const alarms = await import("../lib/dashboard/alarms");
   const doses = await import("../lib/doses/doseOrders");
+  const inventory = await import("../lib/dashboard/inventory");
   const cabinets = await import("../lib/dashboard/cabinets");
   const { GET: historyGet } = await import("../app/api/history/route");
   const { GET: reportsGet } = await import("../app/api/reports/route");
@@ -140,6 +141,8 @@ beforeAll(async () => {
           return false;
         },
       ),
+    VIEW_INVENTORY: ({ user }) =>
+      inventory.getRestockList(user).then(() => true, refused),
     VIEW_DOSE_ORDERS: ({ user }) =>
       doses.listDoseOrders(user).then(() => true, refused),
     MANAGE_DOSE_ORDERS: ({ user }) =>

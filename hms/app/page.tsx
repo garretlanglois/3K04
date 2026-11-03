@@ -22,6 +22,7 @@ import {
   type ConnectionState,
 } from "@/lib/dashboard/cabinets";
 import { requireUser } from "@/lib/accounts/session";
+import { getRestockList } from "@/lib/dashboard/inventory";
 import { checkDatabase, getProxyStatus } from "@/lib/dashboard/systemStatus";
 import {
   getActiveAlarms,
@@ -39,6 +40,9 @@ export default function DashboardPage() {
           <h1>ADCs</h1>
           <Suspense fallback={<p>Loading ADCs…</p>}>
             <AdcCards />
+          </Suspense>
+          <Suspense fallback={null}>
+            <RestockList />
           </Suspense>
         </div>
         <div className="p-5">
@@ -110,6 +114,32 @@ async function AdcCards() {
           ),
       )}
     </div>
+  );
+}
+
+// ADCs that need restocking (HMS-FR-010), for pharmacy staff only.
+async function RestockList() {
+  await connection();
+  const user = await requireUser();
+  if (!roleCan(user.role, "VIEW_INVENTORY")) return null;
+  const items = await getRestockList(user);
+  return (
+    <section aria-label="Needs restocking" className="mt-6">
+      <h2 className="mb-2 text-sm font-semibold">Needs restocking</h2>
+      {items.length === 0 ? (
+        <p className="text-sm">Every ADC is above its minimum stock.</p>
+      ) : (
+        <ul className="list-disc pl-5 text-sm">
+          {items.map((item) => (
+            <li key={`${item.cabinetId}-${item.medication}`}>
+              {item.cabinetId} ({item.wardName}): {item.medication},{" "}
+              {item.quantity} left (minimum {item.parMin})
+              {item.stale && " · stale, the ADC is not reporting"}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
