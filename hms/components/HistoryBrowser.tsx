@@ -22,12 +22,15 @@ import {
 } from "@/components/QueryParts";
 import { Button } from "@/components/ui/button";
 import { HISTORY_MAX_RANGE_DAYS, HISTORY_MAX_RECORDS } from "@/conf/constants";
-import type { HistoryFilterOptions, HistoryResult } from "@/lib/history";
+import type {
+  HistoryFilterOptions,
+  HistoryResult,
+} from "@/lib/history/history";
 import {
   checkHistoryFilters,
   rangeFromDates,
   toSearchParams,
-} from "@/lib/historyFilters";
+} from "@/lib/history/historyFilters";
 
 type Props = {
   // null when the filter lists couldn't be loaded.

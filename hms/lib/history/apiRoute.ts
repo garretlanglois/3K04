@@ -7,11 +7,11 @@
  * offer to retry.
  */
 
-import type { FunctionCode } from "../conf/roles";
-import type { SessionUser } from "./auth";
-import { HistoryUnavailableError } from "./history";
-import { AccessDeniedError, requirePermission } from "./permissions";
-import { getRequestUser } from "./session";
+import type { FunctionCode } from "../../conf/roles";
+import type { SessionUser } from "../accounts/auth";
+import { HistoryUnavailableError } from "../db";
+import { AccessDeniedError, requirePermission } from "../accounts/permissions";
+import { getRequestUser } from "../accounts/session";
 
 export function guardedGet(
   fn: FunctionCode,

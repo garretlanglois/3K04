@@ -12,10 +12,9 @@
  *   401, 403 and 503 as for /api/history
  */
 
-import { guardedGet } from "@/lib/apiRoute";
-import { logAction } from "@/lib/auth";
-import { withTransaction } from "@/lib/db";
-import { getInventoryReports } from "@/lib/reports";
+import { guardedGet } from "@/lib/history/apiRoute";
+import { logAction, withTransaction } from "@/lib/db";
+import { getInventoryReports } from "@/lib/history/reports";
 
 export const GET = guardedGet(
   "INVENTORY_REPORTS",

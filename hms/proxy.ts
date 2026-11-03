@@ -3,7 +3,7 @@
  * Last modified: 2026-10-31
  * Purpose: Sends visitors with no session cookie to the login page before
  * anything else runs. This is only a quick first check: pages and API
- * routes still confirm the session against the database (lib/session.ts),
+ * routes still confirm the session against the database (lib/accounts/session.ts),
  * so an old or forged cookie gets no further.
  */
 

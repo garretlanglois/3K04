@@ -8,12 +8,12 @@
 
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
-import { login, logout } from "@/lib/auth";
+import { login, logout } from "@/lib/accounts/auth";
 import {
   SESSION_COOKIE,
   clearSessionCookie,
   setSessionCookie,
-} from "@/lib/session";
+} from "@/lib/accounts/session";
 
 export type SignInState = { error: string | null; username: string };
 

@@ -1,14 +1,19 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-10-31
- * Purpose: Provides the shared SQLite connection for the HMS. Opens the
- * database, applies connection settings, creates all tables if they don't
- * already exist, and runs queued transactions.
+ * Last modified: 2026-11-02
+ * Purpose: Every SQL statement the HMS runs. Opens the shared SQLite
+ * connection, applies connection settings, creates all tables if they
+ * don't already exist and runs queued transactions. Below that, one
+ * function per query, grouped by area: the read-only connection, the
+ * action log, users and sessions, cabinets, ADC messages, alarms, and
+ * history and reports. The rest of lib calls these and holds no SQL.
  */
 
 import { Database, open } from "sqlite";
 import sqlite3 from "sqlite3";
 import { config } from "../conf/config";
+import type { HistoryFilterOptions, HistoryRecord } from "./history/history";
+import type { HistoryFilters } from "./history/historyFilters";
 
 // Applied on every connection, before any transaction starts.
 // foreign_keys is off by default in SQLite and must be set per connection.
@@ -506,4 +511,1023 @@ async function initDb(): Promise<Database> {
   }
 
   return db;
+}
+
+// =====================================================================
+// Read-only connection, used by history searches and inventory reports.
+// It can never edit or delete records (HMS-NFR-017), and a slow read can
+// be stopped without touching messages being stored on the main
+// connection.
+// =====================================================================
+
+// The database timed out or failed during a read on the read-only
+// connection. The read can be tried again.
+export class HistoryUnavailableError extends Error {}
+
+const globalForReads = globalThis as typeof globalThis & {
+  hmsHistoryDb?: Promise<Database>;
+};
+
+// Returns the read-only connection, opening it on first use.
+export function getHistoryDb(): Promise<Database> {
+  if (!globalForReads.hmsHistoryDb) {
+    globalForReads.hmsHistoryDb = openHistoryDb().catch((err) => {
+      globalForReads.hmsHistoryDb = undefined;
+      throw err;
+    });
+  }
+  return globalForReads.hmsHistoryDb;
+}
+
+// Closes the read-only connection. Used by tests and after a failure.
+export async function closeHistoryDb(): Promise<void> {
+  const pending = globalForReads.hmsHistoryDb;
+  globalForReads.hmsHistoryDb = undefined;
+  if (pending) await (await pending).close().catch(() => {});
+}
+
+async function openHistoryDb(): Promise<Database> {
+  // The main connection creates the tables, so it must open first.
+  await getDb();
+  const db = await open({
+    filename: config.dbFile,
+    driver: sqlite3.Database,
+    mode: sqlite3.OPEN_READONLY,
+  });
+  await db.exec("PRAGMA query_only = ON;");
+  return db;
+}
+
+// Runs a read on the read-only connection, stopping it if it takes longer
+// than timeoutMs. Any failure becomes a HistoryUnavailableError so the
+// page can offer a retry.
+async function runWithTimeout<T>(
+  read: (db: Database) => Promise<T>,
+  timeoutMs: number,
+): Promise<T> {
+  let db: Database;
+  try {
+    db = await getHistoryDb();
+  } catch (err) {
+    console.error("[history] could not open the database:", err);
+    throw new HistoryUnavailableError("The history database is unavailable.");
+  }
+
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    // Stops the running query; it then fails with SQLITE_INTERRUPT.
+    db.getDatabaseInstance().interrupt();
+  }, timeoutMs);
+
+  try {
+    return await read(db);
+  } catch (err) {
+    if (timedOut) {
+      throw new HistoryUnavailableError(
+        "The history search took too long and was stopped.",
+      );
+    }
+    console.error("[history] search failed:", err);
+    // Reopen on the next search in case the connection broke.
+    await closeHistoryDb();
+    throw new HistoryUnavailableError("The history database is unavailable.");
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Runs a trivial query to check the database answers.
+export async function pingDb(): Promise<void> {
+  await (await getDb()).get("SELECT 1");
+}
+
+// =====================================================================
+// User action log (HMS-FR-019)
+// =====================================================================
+
+export async function logAction(
+  db: Database,
+  entry: {
+    userId?: string | null;
+    attemptedUsername?: string;
+    // The cabinet the action was about, if any.
+    cabinetId?: string;
+    action: string;
+    targetType: string;
+    targetId?: string;
+    outcome: "SUCCESS" | "DENIED" | "FAILED";
+    details?: object;
+    now: number;
+  },
+): Promise<void> {
+  await db.run(
+    `INSERT INTO user_action_logs
+       (user_id, attempted_username, cabinet_id, action, target_type,
+        target_id, occurred_at, outcome, details_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    entry.userId ?? null,
+    entry.attemptedUsername ?? null,
+    entry.cabinetId ?? null,
+    entry.action,
+    entry.targetType,
+    entry.targetId ?? null,
+    entry.now,
+    entry.outcome,
+    JSON.stringify(entry.details ?? {}),
+  );
+}
+
+// Logs a rejected ADC message as DATA_ERROR (HMS-FR-016). The cabinet is
+// only linked if it exists; the message body is never stored.
+export async function logDataError(
+  cabinetId: string,
+  messageId: string | null,
+  receivedAt: number,
+  details: object,
+): Promise<void> {
+  await (
+    await getDb()
+  ).run(
+    `INSERT INTO user_action_logs
+       (user_id, cabinet_id, action, target_type, target_id, occurred_at,
+        outcome, details_json)
+     VALUES (
+       NULL,
+       (SELECT cabinet_id FROM cabinets WHERE cabinet_id = ?),
+       'DATA_ERROR', 'ADC_MESSAGE', ?, ?, 'FAILED', ?
+     )`,
+    cabinetId,
+    messageId,
+    receivedAt,
+    JSON.stringify(details),
+  );
+}
+
+// =====================================================================
+// Users and sessions
+// =====================================================================
+
+export type UserRow = {
+  user_id: string;
+  username: string;
+  password_hash: string;
+  is_active: 0 | 1;
+  role: string;
+};
+
+export async function findUserByUsername(
+  username: string,
+): Promise<UserRow | undefined> {
+  return (await getDb()).get<UserRow>(
+    `SELECT u.user_id, u.username, u.password_hash, u.is_active,
+            r.name AS role
+     FROM users u JOIN roles r ON r.role_id = u.role_id
+     WHERE u.username = ? COLLATE NOCASE`,
+    username,
+  );
+}
+
+export async function listUsers(): Promise<
+  Pick<UserRow, "user_id" | "username" | "role" | "is_active">[]
+> {
+  return (await getDb()).all(
+    `SELECT u.user_id, u.username, r.name AS role, u.is_active
+     FROM users u JOIN roles r ON r.role_id = u.role_id
+     ORDER BY u.username`,
+  );
+}
+
+// Adds a user; the role is created if it doesn't exist yet.
+export async function insertUser(
+  db: Database,
+  user: {
+    userId: string;
+    username: string;
+    passwordHash: string;
+    badgeId: string | null;
+    role: string;
+    now: number;
+  },
+): Promise<void> {
+  await db.run("INSERT OR IGNORE INTO roles (name) VALUES (?)", user.role);
+  await db.run(
+    `INSERT INTO users
+       (user_id, username, password_hash, badge_id, role_id, is_active,
+        created_at, updated_at)
+     VALUES (?, ?, ?, ?, (SELECT role_id FROM roles WHERE name = ?), 1, ?, ?)`,
+    user.userId,
+    user.username,
+    user.passwordHash,
+    user.badgeId,
+    user.role,
+    user.now,
+    user.now,
+  );
+}
+
+// Changes a user's role and active flag, and the password hash if one is
+// given. The role is created if it doesn't exist yet.
+export async function updateUser(
+  db: Database,
+  userId: string,
+  changes: {
+    role: string;
+    active: boolean;
+    passwordHash: string | null;
+    now: number;
+  },
+): Promise<void> {
+  await db.run("INSERT OR IGNORE INTO roles (name) VALUES (?)", changes.role);
+  await db.run(
+    `UPDATE users SET
+       role_id = (SELECT role_id FROM roles WHERE name = ?),
+       is_active = ?,
+       password_hash = COALESCE(?, password_hash),
+       updated_at = ?
+     WHERE user_id = ?`,
+    changes.role,
+    changes.active ? 1 : 0,
+    changes.passwordHash,
+    changes.now,
+    userId,
+  );
+}
+
+export async function setPasswordHash(
+  userId: string,
+  passwordHash: string,
+  now: number,
+): Promise<void> {
+  await (
+    await getDb()
+  ).run(
+    "UPDATE users SET password_hash = ?, updated_at = ? WHERE user_id = ?",
+    passwordHash,
+    now,
+    userId,
+  );
+}
+
+export type SessionRow = {
+  token_hash: string;
+  user_id: string;
+  username: string;
+  role: string;
+  is_active: 0 | 1;
+  created_at: number;
+  last_active_at: number;
+};
+
+// An open (not ended) session and its user.
+export async function findOpenSession(
+  tokenHash: string,
+): Promise<SessionRow | undefined> {
+  return (await getDb()).get<SessionRow>(
+    `SELECT s.token_hash, s.user_id, s.created_at, s.last_active_at,
+            u.username, u.is_active, r.name AS role
+     FROM sessions s
+     JOIN users u ON u.user_id = s.user_id
+     JOIN roles r ON r.role_id = u.role_id
+     WHERE s.token_hash = ? AND s.ended_at IS NULL`,
+    tokenHash,
+  );
+}
+
+export async function insertSession(
+  db: Database,
+  tokenHash: string,
+  userId: string,
+  now: number,
+): Promise<void> {
+  await db.run(
+    `INSERT INTO sessions (token_hash, user_id, created_at, last_active_at)
+     VALUES (?, ?, ?, ?)`,
+    tokenHash,
+    userId,
+    now,
+    now,
+  );
+}
+
+// Moves the session's last input time forward (never back).
+export async function touchSession(
+  db: Database,
+  tokenHash: string,
+  lastActiveAt: number,
+): Promise<void> {
+  await db.run(
+    `UPDATE sessions SET last_active_at = ?
+     WHERE token_hash = ? AND ended_at IS NULL AND last_active_at < ?`,
+    lastActiveAt,
+    tokenHash,
+    lastActiveAt,
+  );
+}
+
+// Ends one session. Returns false if it had already ended.
+export async function endSession(
+  db: Database,
+  tokenHash: string,
+  endedAt: number,
+): Promise<boolean> {
+  const { changes } = await db.run(
+    "UPDATE sessions SET ended_at = ? WHERE token_hash = ? AND ended_at IS NULL",
+    endedAt,
+    tokenHash,
+  );
+  return Boolean(changes);
+}
+
+// Ends every open session of a user.
+export async function endUserSessions(
+  db: Database,
+  userId: string,
+  endedAt: number,
+): Promise<void> {
+  await db.run(
+    "UPDATE sessions SET ended_at = ? WHERE user_id = ? AND ended_at IS NULL",
+    endedAt,
+    userId,
+  );
+}
+
+// =====================================================================
+// Cabinets: the dashboard overview and the ADC registry (HMS-FR-017)
+// =====================================================================
+
+type ConnectionStateValue = "ONLINE" | "OFFLINE" | "DATA_ERROR";
+
+export type CabinetOverviewRow = {
+  cabinet_id: string;
+  ward_id: string;
+  ward_name: string;
+  connection_state: ConnectionStateValue | null;
+  mode: string | null;
+  last_valid_message_at: number | null;
+  active_alarms: number;
+  config_current: 0 | 1 | null;
+};
+
+// Every active (not retired) ADC with its status, active alarm count and
+// whether it has acknowledged the latest configurations.
+export async function selectCabinetOverview(): Promise<CabinetOverviewRow[]> {
+  return (await getDb()).all<CabinetOverviewRow[]>(`
+    SELECT
+      c.cabinet_id,
+      c.ward_id,
+      w.name AS ward_name,
+      s.connection_state,
+      s.mode,
+      s.last_valid_message_at,
+      (SELECT COUNT(*) FROM alarms a
+       WHERE a.cabinet_id = c.cabinet_id
+         AND a.cleared_at IS NULL
+         AND a.superseded_by_alarm_id IS NULL) AS active_alarms,
+      CASE
+        WHEN NOT EXISTS (SELECT 1 FROM configuration_versions) THEN NULL
+        WHEN EXISTS (
+          SELECT 1
+          FROM (SELECT config_type, MAX(config_id) AS latest
+                FROM configuration_versions GROUP BY config_type) v
+          LEFT JOIN cabinet_config_state cs
+            ON cs.cabinet_id = c.cabinet_id AND cs.config_type = v.config_type
+          WHERE cs.acknowledged_config_id IS NOT v.latest
+        ) THEN 0
+        ELSE 1
+      END AS config_current
+    FROM cabinets c
+    JOIN wards w ON w.ward_id = c.ward_id
+    LEFT JOIN cabinet_status s ON s.cabinet_id = c.cabinet_id
+    WHERE c.is_active = 1
+    ORDER BY c.cabinet_id`);
+}
+
+export type RegistryRow = {
+  cabinet_id: string;
+  ward_id: string;
+  ward_name: string;
+  is_active: 0 | 1;
+  registered_at: number;
+  retired_at: number | null;
+};
+
+export type WardRow = { ward_id: string; name: string };
+
+// Every cabinet (active first) and every ward.
+export async function selectRegistry(): Promise<{
+  cabinets: RegistryRow[];
+  wards: WardRow[];
+}> {
+  const db = await getDb();
+  return {
+    cabinets: await db.all<RegistryRow[]>(
+      `SELECT c.cabinet_id, c.ward_id, w.name AS ward_name, c.is_active,
+              c.registered_at, c.retired_at
+       FROM cabinets c JOIN wards w ON w.ward_id = c.ward_id
+       ORDER BY c.is_active DESC, c.cabinet_id`,
+    ),
+    wards: await db.all<WardRow[]>(
+      "SELECT ward_id, name FROM wards ORDER BY name",
+    ),
+  };
+}
+
+// A cabinet's ward and whether it's active. ignoreCase matches IDs that
+// differ only in case, so new IDs can't clash with existing ones.
+export async function findCabinet(
+  cabinetId: string,
+  ignoreCase = false,
+): Promise<{ ward_id: string; is_active: 0 | 1 } | undefined> {
+  return (await getDb()).get(
+    `SELECT ward_id, is_active FROM cabinets
+     WHERE cabinet_id = ? ${ignoreCase ? "COLLATE NOCASE" : ""}`,
+    cabinetId,
+  );
+}
+
+export async function insertCabinet(
+  db: Database,
+  cabinetId: string,
+  wardId: string,
+  credentialRef: string,
+  now: number,
+): Promise<void> {
+  await db.run(
+    `INSERT INTO cabinets
+       (cabinet_id, ward_id, is_active, registered_at, credential_ref)
+     VALUES (?, ?, 1, ?, ?)`,
+    cabinetId,
+    wardId,
+    now,
+    credentialRef,
+  );
+}
+
+export async function setCabinetWard(
+  db: Database,
+  cabinetId: string,
+  wardId: string,
+): Promise<void> {
+  await db.run(
+    "UPDATE cabinets SET ward_id = ? WHERE cabinet_id = ?",
+    wardId,
+    cabinetId,
+  );
+}
+
+export async function setCabinetRetired(
+  db: Database,
+  cabinetId: string,
+  now: number,
+): Promise<void> {
+  await db.run(
+    "UPDATE cabinets SET is_active = 0, retired_at = ? WHERE cabinet_id = ?",
+    now,
+    cabinetId,
+  );
+}
+
+export async function findWard(wardId: string): Promise<WardRow | undefined> {
+  return (await getDb()).get<WardRow>(
+    "SELECT ward_id, name FROM wards WHERE ward_id = ?",
+    wardId,
+  );
+}
+
+export async function findWardByName(
+  name: string,
+): Promise<WardRow | undefined> {
+  return (await getDb()).get<WardRow>(
+    "SELECT ward_id, name FROM wards WHERE name = ? COLLATE NOCASE",
+    name,
+  );
+}
+
+export async function insertWard(
+  db: Database,
+  wardId: string,
+  name: string,
+): Promise<void> {
+  await db.run("INSERT INTO wards (ward_id, name) VALUES (?, ?)", wardId, name);
+}
+
+// =====================================================================
+// ADC messages (HMS-FR-003): every write made when a message is stored.
+// Each takes the transaction's connection, so a message is stored whole
+// or not at all.
+// =====================================================================
+
+export type CabinetRef = { cabinet_id: string; ward_id: string };
+
+export async function findActiveCabinet(
+  db: Database,
+  cabinetId: string,
+): Promise<CabinetRef | undefined> {
+  return db.get<CabinetRef>(
+    `SELECT cabinet_id, ward_id FROM cabinets
+     WHERE cabinet_id = ? AND is_active = 1`,
+    cabinetId,
+  );
+}
+
+// The cabinet that sent a stored message, or undefined if it's new.
+export async function findMessageSender(
+  db: Database,
+  messageId: string,
+): Promise<string | undefined> {
+  const row = await db.get<{ cabinet_id: string }>(
+    "SELECT cabinet_id FROM received_messages WHERE message_id = ?",
+    messageId,
+  );
+  return row?.cabinet_id;
+}
+
+export async function syncBatchExists(
+  db: Database,
+  cabinetId: string,
+  batchId: string,
+): Promise<boolean> {
+  return Boolean(
+    await db.get(
+      "SELECT 1 FROM sync_batches WHERE cabinet_id = ? AND batch_id = ?",
+      cabinetId,
+      batchId,
+    ),
+  );
+}
+
+export async function insertReceivedMessage(
+  db: Database,
+  cabinetId: string,
+  message: {
+    message_id: string;
+    message_type: string;
+    protocol_version: number;
+    occurred_at: number;
+  },
+  receivedAt: number,
+  payload: object,
+): Promise<void> {
+  await db.run(
+    `INSERT INTO received_messages
+       (message_id, cabinet_id, message_type, protocol_version,
+        occurred_at, received_at, payload_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    message.message_id,
+    cabinetId,
+    message.message_type,
+    message.protocol_version,
+    message.occurred_at,
+    receivedAt,
+    JSON.stringify(payload),
+  );
+}
+
+// Records a committed SYNC_BATCH and marks the cabinet's sync current.
+export async function insertSyncBatch(
+  db: Database,
+  cabinetId: string,
+  batch: { batchId: string; messageId: string; messageCount: number },
+  committedAt: number,
+): Promise<void> {
+  await db.run(
+    `INSERT INTO sync_batches
+       (cabinet_id, batch_id, batch_message_id, message_count, committed_at)
+     VALUES (?, ?, ?, ?, ?)`,
+    cabinetId,
+    batch.batchId,
+    batch.messageId,
+    batch.messageCount,
+    committedAt,
+  );
+  await db.run(
+    "UPDATE cabinet_status SET sync_state = 'CURRENT' WHERE cabinet_id = ?",
+    cabinetId,
+  );
+}
+
+// Records a valid message from the cabinet, which means it is Online.
+export async function markCabinetOnline(
+  db: Database,
+  cabinetId: string,
+  receivedAt: number,
+): Promise<void> {
+  await db.run(
+    `INSERT INTO cabinet_status
+       (cabinet_id, connection_state, last_valid_message_at, offline_since)
+     VALUES (?, 'ONLINE', ?, NULL)
+     ON CONFLICT (cabinet_id) DO UPDATE SET
+       connection_state = 'ONLINE',
+       last_valid_message_at = excluded.last_valid_message_at,
+       offline_since = NULL`,
+    cabinetId,
+    receivedAt,
+  );
+}
+
+// Saves the cabinet's reported mode. A buffered status older than the
+// current one doesn't replace it.
+export async function setCabinetMode(
+  db: Database,
+  cabinetId: string,
+  mode: string,
+  statusAt: number,
+): Promise<void> {
+  await db.run(
+    `INSERT INTO cabinet_status (cabinet_id, mode, last_status_at)
+     VALUES (?, ?, ?)
+     ON CONFLICT (cabinet_id) DO UPDATE SET
+       mode = excluded.mode,
+       last_status_at = excluded.last_status_at
+     WHERE cabinet_status.last_status_at IS NULL
+        OR excluded.last_status_at >= cabinet_status.last_status_at`,
+    cabinetId,
+    mode,
+    statusAt,
+  );
+}
+
+export async function insertEventRecord(
+  db: Database,
+  event: {
+    messageId: string;
+    recordIndex: number;
+    cabinetId: string;
+    wardId: string;
+    userId: string | null;
+    medicationId: string | null;
+    orderId: string | null;
+    eventType: string;
+    quantity: number | null;
+    occurredAt: number;
+    receivedAt: number;
+    details: object;
+  },
+): Promise<void> {
+  await db.run(
+    `INSERT INTO event_records
+       (message_id, record_index, cabinet_id, ward_id_at_event, user_id,
+        medication_id, order_id, event_type, quantity, occurred_at,
+        received_at, details_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    event.messageId,
+    event.recordIndex,
+    event.cabinetId,
+    event.wardId,
+    event.userId,
+    event.medicationId,
+    event.orderId,
+    event.eventType,
+    event.quantity,
+    event.occurredAt,
+    event.receivedAt,
+    JSON.stringify(event.details),
+  );
+}
+
+// Saves a drawer count. A buffered count older than the current one
+// doesn't replace it.
+export async function upsertInventory(
+  db: Database,
+  count: {
+    cabinetId: string;
+    drawerId: string;
+    medicationId: string;
+    quantity: number;
+    observedAt: number;
+    receivedAt: number;
+    messageId: string;
+  },
+): Promise<void> {
+  await db.run(
+    `INSERT INTO inventory
+       (cabinet_id, drawer_id, medication_id, quantity, observed_at,
+        received_at, source_message_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (cabinet_id, drawer_id, medication_id) DO UPDATE SET
+       quantity = excluded.quantity,
+       observed_at = excluded.observed_at,
+       received_at = excluded.received_at,
+       source_message_id = excluded.source_message_id
+     WHERE excluded.observed_at >= inventory.observed_at`,
+    count.cabinetId,
+    count.drawerId,
+    count.medicationId,
+    count.quantity,
+    count.observedAt,
+    count.receivedAt,
+    count.messageId,
+  );
+}
+
+// The cabinet an alarm belongs to: undefined for a new alarm, null for a
+// ward-wide one.
+export async function findAlarmCabinet(
+  db: Database,
+  alarmId: string,
+): Promise<string | null | undefined> {
+  const row = await db.get<{ cabinet_id: string | null }>(
+    "SELECT cabinet_id FROM alarms WHERE alarm_id = ?",
+    alarmId,
+  );
+  return row?.cabinet_id;
+}
+
+// Adds an alarm. A repeat of a known alarm can only report it has cleared.
+export async function upsertAlarm(
+  db: Database,
+  alarm: {
+    alarmId: string;
+    cabinetId: string;
+    wardId: string;
+    medicationId: string | null;
+    orderId: string | null;
+    type: string;
+    severity: string;
+    raisedAt: number;
+    receivedAt: number;
+    clearedAt: number | null;
+  },
+): Promise<void> {
+  await db.run(
+    `INSERT INTO alarms
+       (alarm_id, cabinet_id, ward_id, medication_id, order_id, type,
+        severity, raised_at, received_at, cleared_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (alarm_id) DO UPDATE SET
+       cleared_at = COALESCE(alarms.cleared_at, excluded.cleared_at)`,
+    alarm.alarmId,
+    alarm.cabinetId,
+    alarm.wardId,
+    alarm.medicationId,
+    alarm.orderId,
+    alarm.type,
+    alarm.severity,
+    alarm.raisedAt,
+    alarm.receivedAt,
+    alarm.clearedAt,
+  );
+}
+
+// The IDs in the list that aren't in the table, such as unknown user or
+// medication IDs in an ADC message.
+export async function findUnknownIds(
+  db: Database,
+  table: "users" | "medications" | "dose_orders",
+  column: "user_id" | "medication_id" | "order_id",
+  ids: string[],
+): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const placeholders = ids.map(() => "?").join(", ");
+  const rows = await db.all<Record<string, string>[]>(
+    `SELECT ${column} FROM ${table} WHERE ${column} IN (${placeholders})`,
+    ...ids,
+  );
+  const known = new Set(rows.map((row) => row[column]));
+  return ids.filter((id) => !known.has(id));
+}
+
+// =====================================================================
+// Alarms (HMS-FR-004)
+// =====================================================================
+
+export type ActiveAlarmRow = {
+  alarm_id: string;
+  type: string;
+  severity: "CRITICAL" | "WARNING" | "INFO";
+  cabinet_id: string | null;
+  ward_name: string;
+  medication_name: string | null;
+  order_id: string | null;
+  raised_at: number;
+  acknowledged_by: string | null;
+  acknowledged_at: number | null;
+  escalated_at: number | null;
+  connection_state: ConnectionStateValue | null;
+  last_valid_message_at: number | null;
+  mode: string | null;
+};
+
+// Alarms that haven't cleared or been replaced, from active cabinets (or
+// ward-wide), most severe first and then newest first.
+export async function selectActiveAlarms(): Promise<ActiveAlarmRow[]> {
+  return (await getDb()).all<ActiveAlarmRow[]>(`
+    SELECT
+      a.alarm_id,
+      a.type,
+      a.severity,
+      a.cabinet_id,
+      w.name AS ward_name,
+      COALESCE(m.name, a.medication_id) AS medication_name,
+      a.order_id,
+      a.raised_at,
+      COALESCE(u.username, a.acknowledged_by) AS acknowledged_by,
+      a.acknowledged_at,
+      a.escalated_at,
+      s.connection_state,
+      s.last_valid_message_at,
+      s.mode
+    FROM alarms a
+    JOIN wards w ON w.ward_id = a.ward_id
+    LEFT JOIN medications m ON m.medication_id = a.medication_id
+    LEFT JOIN users u ON u.user_id = a.acknowledged_by
+    LEFT JOIN cabinets c ON c.cabinet_id = a.cabinet_id
+    LEFT JOIN cabinet_status s ON s.cabinet_id = a.cabinet_id
+    WHERE a.cleared_at IS NULL
+      AND a.superseded_by_alarm_id IS NULL
+      -- Retired cabinets leave every list (HMS-FR-017).
+      AND (a.cabinet_id IS NULL OR c.is_active = 1)
+    ORDER BY
+      CASE a.severity
+        WHEN 'CRITICAL' THEN 0
+        WHEN 'WARNING' THEN 1
+        ELSE 2
+      END,
+      a.raised_at DESC,
+      a.alarm_id`);
+}
+
+// =====================================================================
+// History searches (HMS-FR-005) and inventory reports (HMS-FR-001), on
+// the read-only connection
+// =====================================================================
+
+// Stored ADC events and HMS action records matching the filters, sorted by
+// cabinet and then time (HMS actions with no cabinet last), at most limit.
+export function selectHistory(
+  filters: HistoryFilters,
+  limit: number,
+  timeoutMs: number,
+): Promise<HistoryRecord[]> {
+  const params: Record<string, string | number> = {
+    $from: filters.from,
+    $to: filters.to,
+    $limit: limit,
+  };
+  const events = ["e.occurred_at >= $from", "e.occurred_at < $to"];
+  const actions = ["l.occurred_at >= $from", "l.occurred_at < $to"];
+
+  if (filters.cabinetId) {
+    params.$cabinetId = filters.cabinetId;
+    events.push("e.cabinet_id = $cabinetId");
+    actions.push("l.cabinet_id = $cabinetId");
+  }
+  if (filters.userId) {
+    params.$userId = filters.userId;
+    events.push("e.user_id = $userId");
+    actions.push("l.user_id = $userId");
+  }
+  if (filters.medicationId) {
+    params.$medicationId = filters.medicationId;
+    events.push("e.medication_id = $medicationId");
+    actions.push("l.medication_id = $medicationId");
+  }
+  if (filters.eventType) {
+    params.$eventType = filters.eventType;
+    events.push("e.event_type = $eventType");
+    actions.push("l.action = $eventType");
+  }
+
+  const sql = `
+    SELECT * FROM (
+      SELECT
+        'ADC_EVENT' AS source,
+        e.event_id AS record_id,
+        e.cabinet_id,
+        e.ward_id_at_event AS ward_id,
+        e.user_id,
+        u.username,
+        e.medication_id,
+        m.name AS medication_name,
+        e.order_id,
+        e.event_type,
+        e.quantity,
+        NULL AS outcome,
+        e.occurred_at,
+        e.received_at,
+        e.details_json
+      FROM event_records e
+      LEFT JOIN users u ON u.user_id = e.user_id
+      LEFT JOIN medications m ON m.medication_id = e.medication_id
+      WHERE ${events.join(" AND ")}
+
+      UNION ALL
+
+      SELECT
+        'HMS_ACTION',
+        l.log_id,
+        l.cabinet_id,
+        c.ward_id,
+        l.user_id,
+        COALESCE(u.username, l.attempted_username),
+        l.medication_id,
+        m.name,
+        NULL,
+        l.action,
+        NULL,
+        l.outcome,
+        l.occurred_at,
+        l.occurred_at,
+        l.details_json
+      FROM user_action_logs l
+      LEFT JOIN users u ON u.user_id = l.user_id
+      LEFT JOIN medications m ON m.medication_id = l.medication_id
+      LEFT JOIN cabinets c ON c.cabinet_id = l.cabinet_id
+      WHERE ${actions.join(" AND ")}
+    )
+    ORDER BY cabinet_id IS NULL, cabinet_id, occurred_at, source, record_id
+    LIMIT $limit`;
+
+  return runWithTimeout(
+    (db) => db.all<HistoryRecord[]>(sql, params),
+    timeoutMs,
+  );
+}
+
+// The values offered in the history search's filter lists.
+export function selectHistoryFilterOptions(
+  timeoutMs: number,
+): Promise<HistoryFilterOptions> {
+  return runWithTimeout(async (db) => {
+    const [cabinets, users, medications, types] = await Promise.all([
+      db.all("SELECT cabinet_id, ward_id FROM cabinets ORDER BY cabinet_id"),
+      db.all("SELECT user_id, username FROM users ORDER BY username"),
+      db.all("SELECT medication_id, name FROM medications ORDER BY name"),
+      db.all<{ event_type: string }[]>(
+        `SELECT event_type FROM event_records
+         UNION
+         SELECT action FROM user_action_logs
+         ORDER BY 1`,
+      ),
+    ]);
+    return {
+      cabinets,
+      users,
+      medications,
+      eventTypes: types.map((row) => row.event_type),
+    };
+  }, timeoutMs);
+}
+
+export type InventoryReportRows = {
+  cabinet: {
+    cabinet_id: string;
+    ward_name: string;
+    connection_state: ConnectionStateValue | null;
+    last_valid_message_at: number | null;
+  };
+  items: {
+    drawer_id: string;
+    medication: string;
+    quantity: number;
+    par_min: number;
+    observed_at: number;
+  }[];
+  faults: { occurred_at: number; fault: string; drawer_id: string | null }[];
+};
+
+// For each cabinet ID that exists, in order: its status, drawer counts and
+// FAULT_DETECTED events since faultsSince (newest first).
+export function selectInventoryReports(
+  cabinetIds: string[],
+  faultsSince: number,
+  timeoutMs: number,
+): Promise<InventoryReportRows[]> {
+  return runWithTimeout(async (db) => {
+    const reports = await Promise.all(
+      cabinetIds.map(async (cabinetId) => {
+        const cabinet = await db.get<InventoryReportRows["cabinet"]>(
+          `SELECT c.cabinet_id, w.name AS ward_name, s.connection_state,
+                  s.last_valid_message_at
+           FROM cabinets c JOIN wards w ON w.ward_id = c.ward_id
+           LEFT JOIN cabinet_status s ON s.cabinet_id = c.cabinet_id
+           WHERE c.cabinet_id = ?`,
+          cabinetId,
+        );
+        if (!cabinet) return null;
+        const items = await db.all<InventoryReportRows["items"]>(
+          `SELECT i.drawer_id, m.name AS medication, i.quantity, m.par_min,
+                  i.observed_at
+           FROM inventory i
+           JOIN medications m ON m.medication_id = i.medication_id
+           WHERE i.cabinet_id = ? ORDER BY i.drawer_id`,
+          cabinetId,
+        );
+        const faults = await db.all<InventoryReportRows["faults"]>(
+          `SELECT occurred_at,
+                  COALESCE(json_extract(details_json, '$.fault'), 'Fault') AS fault,
+                  json_extract(details_json, '$.drawer_id') AS drawer_id
+           FROM event_records
+           WHERE cabinet_id = ? AND event_type = 'FAULT_DETECTED'
+             AND occurred_at >= ?
+           ORDER BY occurred_at DESC`,
+          cabinetId,
+          faultsSince,
+        );
+        return { cabinet, items, faults };
+      }),
+    );
+    return reports.filter((report) => report !== null);
+  }, timeoutMs);
 }

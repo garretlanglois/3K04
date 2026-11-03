@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-10-31
+ * Last modified: 2026-11-02
  * Purpose: Validates messages received from ADCs and stores them. Each
  * message is stored in one transaction: received_messages, cabinet_status,
  * alarms, inventory, event_records and sync_batches are all updated, or
@@ -21,7 +21,23 @@ import {
   findPatientField,
   nowSeconds,
 } from "./adcProtocol";
-import { getDb, withTransaction } from "./db";
+import {
+  findActiveCabinet,
+  findAlarmCabinet,
+  findMessageSender,
+  findUnknownIds,
+  insertEventRecord,
+  insertReceivedMessage,
+  insertSyncBatch,
+  logDataError,
+  markCabinetOnline,
+  setCabinetMode,
+  syncBatchExists,
+  upsertAlarm,
+  upsertInventory,
+  withTransaction,
+  type CabinetRef as Cabinet,
+} from "../db";
 
 export type IngestResult =
   // Stored for the first time.
@@ -46,8 +62,6 @@ class Rejection extends Error {
     super(message);
   }
 }
-
-type Cabinet = { cabinet_id: string; ward_id: string };
 
 // Validates and stores one message from the ADC with this cabinet ID.
 // raw is the message body as received.
@@ -144,11 +158,7 @@ async function storeMessage(
   message: AdcMessage,
   receivedAt: number,
 ): Promise<boolean> {
-  const cabinet = await db.get<Cabinet>(
-    `SELECT cabinet_id, ward_id FROM cabinets
-     WHERE cabinet_id = ? AND is_active = 1`,
-    cabinetId,
-  );
+  const cabinet = await findActiveCabinet(db, cabinetId);
   if (!cabinet) {
     throw new Rejection(
       ErrorCode.DATA_ERROR,
@@ -160,7 +170,7 @@ async function storeMessage(
 
   // A duplicate still counts as hearing from the ADC. This runs first so
   // the cabinet_status row exists for the updates below.
-  await markOnline(db, cabinet, receivedAt);
+  await markCabinetOnline(db, cabinet.cabinet_id, receivedAt);
   if (duplicate) return false;
 
   if (message.message_type === "SYNC_BATCH") {
@@ -176,12 +186,9 @@ async function isAlreadyStored(
   cabinet: Cabinet,
   messageId: string,
 ): Promise<boolean> {
-  const existing = await db.get<{ cabinet_id: string }>(
-    "SELECT cabinet_id FROM received_messages WHERE message_id = ?",
-    messageId,
-  );
-  if (!existing) return false;
-  if (existing.cabinet_id !== cabinet.cabinet_id) {
+  const sender = await findMessageSender(db, messageId);
+  if (sender === undefined) return false;
+  if (sender !== cabinet.cabinet_id) {
     throw new Rejection(
       ErrorCode.DATA_ERROR,
       `Message ID ${messageId} was already used by another cabinet.`,
@@ -206,12 +213,7 @@ async function storeSyncBatch(
     );
   }
 
-  const existingBatch = await db.get(
-    "SELECT 1 FROM sync_batches WHERE cabinet_id = ? AND batch_id = ?",
-    cabinet.cabinet_id,
-    batch_id,
-  );
-  if (existingBatch) {
+  if (await syncBatchExists(db, cabinet.cabinet_id, batch_id)) {
     throw new Rejection(
       ErrorCode.DATA_ERROR,
       `Batch ${batch_id} was already stored under another message ID.`,
@@ -219,7 +221,7 @@ async function storeSyncBatch(
   }
 
   // The batch keeps only the IDs; each message is stored on its own row.
-  await insertReceivedMessage(db, cabinet, batch, receivedAt, {
+  await insertReceivedMessage(db, cabinet.cabinet_id, batch, receivedAt, {
     batch_id,
     message_ids: messages.map((m) => m.message_id),
   });
@@ -232,20 +234,15 @@ async function storeSyncBatch(
     await storeSingle(db, cabinet, message, receivedAt);
   }
 
-  await db.run(
-    `INSERT INTO sync_batches
-       (cabinet_id, batch_id, batch_message_id, message_count, committed_at)
-     VALUES (?, ?, ?, ?, ?)`,
+  await insertSyncBatch(
+    db,
     cabinet.cabinet_id,
-    batch_id,
-    batch.message_id,
-    messages.length,
+    {
+      batchId: batch_id,
+      messageId: batch.message_id,
+      messageCount: messages.length,
+    },
     receivedAt,
-  );
-
-  await db.run(
-    "UPDATE cabinet_status SET sync_state = 'CURRENT' WHERE cabinet_id = ?",
-    cabinet.cabinet_id,
   );
 }
 
@@ -257,7 +254,7 @@ async function storeSingle(
 ): Promise<void> {
   await insertReceivedMessage(
     db,
-    cabinet,
+    cabinet.cabinet_id,
     message,
     receivedAt,
     message.payload ?? {},
@@ -278,47 +275,6 @@ async function storeSingle(
   }
 }
 
-async function insertReceivedMessage(
-  db: Database,
-  cabinet: Cabinet,
-  message: AdcMessage,
-  receivedAt: number,
-  payload: object,
-): Promise<void> {
-  await db.run(
-    `INSERT INTO received_messages
-       (message_id, cabinet_id, message_type, protocol_version,
-        occurred_at, received_at, payload_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    message.message_id,
-    cabinet.cabinet_id,
-    message.message_type,
-    message.protocol_version,
-    message.occurred_at,
-    receivedAt,
-    JSON.stringify(payload),
-  );
-}
-
-// Records a valid message from the cabinet, which means it is Online.
-async function markOnline(
-  db: Database,
-  cabinet: Cabinet,
-  receivedAt: number,
-): Promise<void> {
-  await db.run(
-    `INSERT INTO cabinet_status
-       (cabinet_id, connection_state, last_valid_message_at, offline_since)
-     VALUES (?, 'ONLINE', ?, NULL)
-     ON CONFLICT (cabinet_id) DO UPDATE SET
-       connection_state = 'ONLINE',
-       last_valid_message_at = excluded.last_valid_message_at,
-       offline_since = NULL`,
-    cabinet.cabinet_id,
-    receivedAt,
-  );
-}
-
 async function storeStatus(
   db: Database,
   cabinet: Cabinet,
@@ -326,14 +282,8 @@ async function storeStatus(
 ): Promise<void> {
   // Health and maintenance details stay in received_messages.payload_json.
   // A buffered status older than the current one doesn't replace it.
-  await db.run(
-    `INSERT INTO cabinet_status (cabinet_id, mode, last_status_at)
-     VALUES (?, ?, ?)
-     ON CONFLICT (cabinet_id) DO UPDATE SET
-       mode = excluded.mode,
-       last_status_at = excluded.last_status_at
-     WHERE cabinet_status.last_status_at IS NULL
-        OR excluded.last_status_at >= cabinet_status.last_status_at`,
+  await setCabinetMode(
+    db,
     cabinet.cabinet_id,
     message.payload.mode,
     message.occurred_at,
@@ -352,25 +302,20 @@ async function storeEvents(
   await requireKnown(db, "dose_orders", "order_id", records, "dose order");
 
   for (const [index, record] of records.entries()) {
-    await db.run(
-      `INSERT INTO event_records
-         (message_id, record_index, cabinet_id, ward_id_at_event, user_id,
-          medication_id, order_id, event_type, quantity, occurred_at,
-          received_at, details_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      message.message_id,
-      index,
-      cabinet.cabinet_id,
-      cabinet.ward_id,
-      record.user_id ?? null,
-      record.medication_id ?? null,
-      record.order_id ?? null,
-      record.event_type,
-      record.quantity ?? null,
-      record.occurred_at ?? message.occurred_at,
+    await insertEventRecord(db, {
+      messageId: message.message_id,
+      recordIndex: index,
+      cabinetId: cabinet.cabinet_id,
+      wardId: cabinet.ward_id,
+      userId: record.user_id ?? null,
+      medicationId: record.medication_id ?? null,
+      orderId: record.order_id ?? null,
+      eventType: record.event_type,
+      quantity: record.quantity ?? null,
+      occurredAt: record.occurred_at ?? message.occurred_at,
       receivedAt,
-      JSON.stringify(record.details ?? {}),
-    );
+      details: record.details ?? {},
+    });
   }
 }
 
@@ -383,27 +328,16 @@ async function storeInventory(
   const drawers = message.payload.drawers;
   await requireKnown(db, "medications", "medication_id", drawers, "medication");
 
-  // A buffered count older than the current one doesn't replace it.
   for (const drawer of drawers) {
-    await db.run(
-      `INSERT INTO inventory
-         (cabinet_id, drawer_id, medication_id, quantity, observed_at,
-          received_at, source_message_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (cabinet_id, drawer_id, medication_id) DO UPDATE SET
-         quantity = excluded.quantity,
-         observed_at = excluded.observed_at,
-         received_at = excluded.received_at,
-         source_message_id = excluded.source_message_id
-       WHERE excluded.observed_at >= inventory.observed_at`,
-      cabinet.cabinet_id,
-      drawer.drawer_id,
-      drawer.medication_id,
-      drawer.quantity,
-      message.occurred_at,
+    await upsertInventory(db, {
+      cabinetId: cabinet.cabinet_id,
+      drawerId: drawer.drawer_id,
+      medicationId: drawer.medication_id,
+      quantity: drawer.quantity,
+      observedAt: message.occurred_at,
       receivedAt,
-      message.message_id,
-    );
+      messageId: message.message_id,
+    });
   }
 }
 
@@ -417,43 +351,33 @@ async function storeAlarm(
   await requireKnown(db, "medications", "medication_id", [alarm], "medication");
   await requireKnown(db, "dose_orders", "order_id", [alarm], "dose order");
 
-  const existing = await db.get<{ cabinet_id: string | null }>(
-    "SELECT cabinet_id FROM alarms WHERE alarm_id = ?",
-    alarm.alarm_id,
-  );
-  if (existing && existing.cabinet_id !== cabinet.cabinet_id) {
+  const owner = await findAlarmCabinet(db, alarm.alarm_id);
+  if (owner !== undefined && owner !== cabinet.cabinet_id) {
     throw new Rejection(
       ErrorCode.DATA_ERROR,
       `Alarm ID ${alarm.alarm_id} belongs to another cabinet.`,
     );
   }
 
-  // A repeat of a known alarm can only report that it has cleared.
-  await db.run(
-    `INSERT INTO alarms
-       (alarm_id, cabinet_id, ward_id, medication_id, order_id, type,
-        severity, raised_at, received_at, cleared_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT (alarm_id) DO UPDATE SET
-       cleared_at = COALESCE(alarms.cleared_at, excluded.cleared_at)`,
-    alarm.alarm_id,
-    cabinet.cabinet_id,
-    cabinet.ward_id,
-    alarm.medication_id ?? null,
-    alarm.order_id ?? null,
-    alarm.type,
-    alarm.severity,
-    alarm.raised_at ?? message.occurred_at,
+  await upsertAlarm(db, {
+    alarmId: alarm.alarm_id,
+    cabinetId: cabinet.cabinet_id,
+    wardId: cabinet.ward_id,
+    medicationId: alarm.medication_id ?? null,
+    orderId: alarm.order_id ?? null,
+    type: alarm.type,
+    severity: alarm.severity,
+    raisedAt: alarm.raised_at ?? message.occurred_at,
     receivedAt,
-    alarm.cleared_at ?? null,
-  );
+    clearedAt: alarm.cleared_at ?? null,
+  });
 }
 
 // Rejects the message if it refers to an ID the HMS doesn't know, so the
 // ADC gets a clear error instead of a foreign key failure.
-async function requireKnown<K extends string>(
+async function requireKnown<K extends "user_id" | "medication_id" | "order_id">(
   db: Database,
-  table: string,
+  table: "users" | "medications" | "dose_orders",
   column: K,
   items: Partial<Record<K, string>>[],
   label: string,
@@ -461,15 +385,7 @@ async function requireKnown<K extends string>(
   const ids = [
     ...new Set(items.map((item) => item[column]).filter((v) => v)),
   ] as string[];
-  if (ids.length === 0) return;
-
-  const placeholders = ids.map(() => "?").join(", ");
-  const rows = await db.all<Record<K, string>[]>(
-    `SELECT ${column} FROM ${table} WHERE ${column} IN (${placeholders})`,
-    ...ids,
-  );
-  const known = new Set(rows.map((row) => row[column]));
-  const unknown = ids.filter((id) => !known.has(id));
+  const unknown = await findUnknownIds(db, table, column, ids);
   if (unknown.length > 0) {
     throw new Rejection(
       ErrorCode.DATA_ERROR,
@@ -486,21 +402,11 @@ async function reject(
   receivedAt: number,
   { code, error }: { code: ErrorCode; error: string },
 ): Promise<IngestResult> {
-  const db = await getDb();
-  await db.run(
-    `INSERT INTO user_action_logs
-       (user_id, cabinet_id, action, target_type, target_id, occurred_at,
-        outcome, details_json)
-     VALUES (
-       NULL,
-       (SELECT cabinet_id FROM cabinets WHERE cabinet_id = ?),
-       'DATA_ERROR', 'ADC_MESSAGE', ?, ?, 'FAILED', ?
-     )`,
-    cabinetId,
-    messageId,
-    receivedAt,
-    JSON.stringify({ cabinet_id: cabinetId, error_code: code, error }),
-  );
+  await logDataError(cabinetId, messageId, receivedAt, {
+    cabinet_id: cabinetId,
+    error_code: code,
+    error,
+  });
   return { kind: "rejected", messageId, code, error };
 }
 

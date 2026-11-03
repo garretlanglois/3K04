@@ -1,14 +1,14 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-10-31
+ * Last modified: 2026-11-02
  * Purpose: Reports the health of the HMS's own connections for the
  * dashboard: the link to the ZeroMQ proxy and the SQLite database.
  * Holds no sockets itself, so pages can read it without loading ZeroMQ.
  */
 
 import path from "node:path";
-import { config } from "../conf/config";
-import { getDb } from "./db";
+import { config } from "../../conf/config";
+import { pingDb } from "../db";
 
 export type ProxyStatus = {
   state: "CONNECTED" | "DISCONNECTED" | "NOT_STARTED";
@@ -55,7 +55,7 @@ export async function checkDatabase(): Promise<DatabaseStatus> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     await Promise.race([
-      getDb().then((db) => db.get("SELECT 1")),
+      pingDb(),
       new Promise((_, reject) => {
         timer = setTimeout(
           () => reject(new Error("The database did not respond in time.")),

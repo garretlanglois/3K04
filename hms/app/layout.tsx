@@ -18,7 +18,7 @@ import { Suspense } from "react";
 import { cn } from "@/lib/utils";
 import { Navbar } from "@/components/Navbar";
 import { SessionActivity } from "@/components/SessionActivity";
-import { getCurrentUser } from "@/lib/session";
+import { getCurrentUser } from "@/lib/accounts/session";
 
 const playfairDisplayHeading = Playfair_Display({
   subsets: ["latin"],

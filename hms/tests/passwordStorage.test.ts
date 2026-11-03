@@ -32,8 +32,8 @@ const accounts = Array.from({ length: ACCOUNT_COUNT }, (_, i) => ({
 let tempDir: string;
 let dbFile: string;
 let db: Database;
-let auth: typeof import("../lib/auth");
-let password: typeof import("../lib/password");
+let auth: typeof import("../lib/accounts/auth");
+let password: typeof import("../lib/accounts/password");
 let closeDb: () => Promise<void>;
 const sessionTokens: string[] = [];
 
@@ -44,8 +44,8 @@ beforeAll(async () => {
   process.env.DB_FILE = dbFile;
 
   const dbModule = await import("../lib/db");
-  auth = await import("../lib/auth");
-  password = await import("../lib/password");
+  auth = await import("../lib/accounts/auth");
+  password = await import("../lib/accounts/password");
   closeDb = dbModule.closeDb;
   db = await dbModule.getDb();
 

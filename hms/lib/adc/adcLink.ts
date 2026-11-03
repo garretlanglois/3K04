@@ -8,14 +8,14 @@
 
 import { randomUUID } from "node:crypto";
 import { Dealer } from "zeromq";
-import { config } from "../conf/config";
+import { config } from "../../conf/config";
 import { ingestAdcMessage } from "./adcIngest";
 import {
   ACKNOWLEDGED_MESSAGE_TYPES,
   PROTOCOL_VERSION,
   nowSeconds,
 } from "./adcProtocol";
-import { setProxyStatus } from "./systemStatus";
+import { setProxyStatus } from "../dashboard/systemStatus";
 
 type AdcLink = {
   socket: Dealer;

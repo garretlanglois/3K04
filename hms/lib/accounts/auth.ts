@@ -11,10 +11,18 @@
  */
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import type { Database } from "sqlite";
-import { T_HMS_SESSION_SECONDS } from "../conf/constants";
-import { nowSeconds } from "./adcProtocol";
-import { getDb, withTransaction } from "./db";
+import { T_HMS_SESSION_SECONDS } from "../../conf/constants";
+import { nowSeconds } from "../adc/adcProtocol";
+import {
+  endSession as endSessionRow,
+  findOpenSession,
+  findUserByUsername,
+  insertSession,
+  insertUser,
+  logAction,
+  touchSession,
+  withTransaction,
+} from "../db";
 import { checkPasswordRules, hashPassword, verifyPassword } from "./password";
 
 export type SessionUser = {
@@ -70,31 +78,17 @@ export async function createUser(
   const userId = randomUUID();
 
   return withTransaction(async (db) => {
-    const taken = await db.get(
-      "SELECT 1 FROM users WHERE username = ? COLLATE NOCASE",
-      username,
-    );
-    if (taken) throw new AccountError(`The username ${username} is taken.`);
-
-    await db.run("INSERT OR IGNORE INTO roles (name) VALUES (?)", role);
-    const { role_id } = (await db.get<{ role_id: number }>(
-      "SELECT role_id FROM roles WHERE name = ?",
-      role,
-    ))!;
-
-    await db.run(
-      `INSERT INTO users
-         (user_id, username, password_hash, badge_id, role_id, is_active,
-          created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, 1, ?, ?)`,
+    if (await findUserByUsername(username)) {
+      throw new AccountError(`The username ${username} is taken.`);
+    }
+    await insertUser(db, {
       userId,
       username,
       passwordHash,
-      input.badgeId ?? null,
-      role_id,
+      badgeId: input.badgeId ?? null,
+      role,
       now,
-      now,
-    );
+    });
     await logAction(db, {
       userId: input.createdBy ?? null,
       action: "USER_CREATED",
@@ -115,20 +109,7 @@ export async function login(
   password: string,
   now: number = nowSeconds(),
 ): Promise<LoginResult> {
-  const db = await getDb();
-  const user = await db.get<{
-    user_id: string;
-    username: string;
-    password_hash: string;
-    is_active: 0 | 1;
-    role: string;
-  }>(
-    `SELECT u.user_id, u.username, u.password_hash, u.is_active,
-            r.name AS role
-     FROM users u JOIN roles r ON r.role_id = u.role_id
-     WHERE u.username = ? COLLATE NOCASE`,
-    username.trim(),
-  );
+  const user = await findUserByUsername(username.trim());
 
   const passwordMatches =
     !!user && verifyPassword(password, user.password_hash);
@@ -155,14 +136,7 @@ export async function login(
 
   const token = randomBytes(32).toString("base64url");
   await withTransaction(async (db) => {
-    await db.run(
-      `INSERT INTO sessions (token_hash, user_id, created_at, last_active_at)
-       VALUES (?, ?, ?, ?)`,
-      hashToken(token),
-      user.user_id,
-      now,
-      now,
-    );
+    await insertSession(db, hashToken(token), user.user_id, now);
     await logAction(db, {
       userId: user.user_id,
       action: "LOGIN",
@@ -193,24 +167,7 @@ export async function getSessionUser(
   now: number = nowSeconds(),
 ): Promise<SessionUser | null> {
   if (!token) return null;
-  const db = await getDb();
-  const row = await db.get<{
-    token_hash: string;
-    user_id: string;
-    username: string;
-    role: string;
-    is_active: 0 | 1;
-    created_at: number;
-    last_active_at: number;
-  }>(
-    `SELECT s.token_hash, s.user_id, s.created_at, s.last_active_at,
-            u.username, u.is_active, r.name AS role
-     FROM sessions s
-     JOIN users u ON u.user_id = s.user_id
-     JOIN roles r ON r.role_id = u.role_id
-     WHERE s.token_hash = ? AND s.ended_at IS NULL`,
-    hashToken(token),
-  );
+  const row = await findOpenSession(hashToken(token));
   if (!row) return null;
 
   const lockedAt = row.last_active_at + T_HMS_SESSION_SECONDS;
@@ -250,13 +207,7 @@ export async function recordActivity(
   );
   const lastActiveAt = Math.max(user.lastActiveAt, now - idle);
   await withTransaction((db) =>
-    db.run(
-      `UPDATE sessions SET last_active_at = ?
-       WHERE token_hash = ? AND ended_at IS NULL AND last_active_at < ?`,
-      lastActiveAt,
-      hashToken(token),
-      lastActiveAt,
-    ),
+    touchSession(db, hashToken(token), lastActiveAt),
   );
   return { ...user, lastActiveAt };
 }
@@ -267,12 +218,8 @@ export async function logout(
   now: number = nowSeconds(),
 ): Promise<void> {
   if (!token) return;
-  const db = await getDb();
-  const row = await db.get<{ user_id: string }>(
-    "SELECT user_id FROM sessions WHERE token_hash = ? AND ended_at IS NULL",
-    hashToken(token),
-  );
-  if (row) await endSession(hashToken(token), row.user_id, "LOGOUT", now);
+  const row = await findOpenSession(hashToken(token));
+  if (row) await endSession(row.token_hash, row.user_id, "LOGOUT", now);
 }
 
 async function endSession(
@@ -282,13 +229,8 @@ async function endSession(
   endedAt: number,
 ): Promise<void> {
   await withTransaction(async (db) => {
-    const { changes } = await db.run(
-      "UPDATE sessions SET ended_at = ? WHERE token_hash = ? AND ended_at IS NULL",
-      endedAt,
-      tokenHash,
-    );
     // Another request may have ended it first; log it only once.
-    if (!changes) return;
+    if (!(await endSessionRow(db, tokenHash, endedAt))) return;
     await logAction(db, {
       userId,
       action,
@@ -301,37 +243,4 @@ async function endSession(
 
 function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
-}
-
-// Adds an entry to the user action log (HMS-FR-019).
-export async function logAction(
-  db: Database,
-  entry: {
-    userId?: string | null;
-    attemptedUsername?: string;
-    // The cabinet the action was about, if any.
-    cabinetId?: string;
-    action: string;
-    targetType: string;
-    targetId?: string;
-    outcome: "SUCCESS" | "DENIED" | "FAILED";
-    details?: object;
-    now: number;
-  },
-): Promise<void> {
-  await db.run(
-    `INSERT INTO user_action_logs
-       (user_id, attempted_username, cabinet_id, action, target_type,
-        target_id, occurred_at, outcome, details_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    entry.userId ?? null,
-    entry.attemptedUsername ?? null,
-    entry.cabinetId ?? null,
-    entry.action,
-    entry.targetType,
-    entry.targetId ?? null,
-    entry.now,
-    entry.outcome,
-    JSON.stringify(entry.details ?? {}),
-  );
 }

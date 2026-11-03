@@ -13,9 +13,9 @@
  */
 
 import { parseArgs } from "node:util";
-import { AccountError, createUser } from "../lib/auth";
+import { AccountError, createUser } from "../lib/accounts/auth";
 import { closeDb } from "../lib/db";
-import { MIN_PASSWORD_LENGTH } from "../lib/password";
+import { MIN_PASSWORD_LENGTH } from "../lib/accounts/password";
 
 const { values } = parseArgs({
   options: {

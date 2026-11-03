@@ -15,8 +15,8 @@ import {
   registerCabinet,
   RegistryError,
   retireCabinet,
-} from "@/lib/registry";
-import { requireUser } from "@/lib/session";
+} from "@/lib/adc/registry";
+import { requireUser } from "@/lib/accounts/session";
 
 export type RegistryActionState = {
   ok: boolean;

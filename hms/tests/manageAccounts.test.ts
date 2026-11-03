@@ -15,14 +15,14 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Database } from "sqlite";
-import type { SessionUser } from "../lib/auth";
+import type { SessionUser } from "../lib/accounts/auth";
 
 const PASSWORD = "Accounts-Test-Password-2026";
 
 let tempDir: string;
 let db: Database;
-let auth: typeof import("../lib/auth");
-let accounts: typeof import("../lib/accounts");
+let auth: typeof import("../lib/accounts/auth");
+let accounts: typeof import("../lib/accounts/accounts");
 let closeDb: () => Promise<void>;
 let admin: SessionUser;
 let nurse: SessionUser;
@@ -43,8 +43,8 @@ beforeAll(async () => {
   tempDir = mkdtempSync(path.join(tmpdir(), "hms-accounts-test-"));
   process.env.DB_FILE = path.join(tempDir, "hms-accounts-test.db");
   const dbModule = await import("../lib/db");
-  auth = await import("../lib/auth");
-  accounts = await import("../lib/accounts");
+  auth = await import("../lib/accounts/auth");
+  accounts = await import("../lib/accounts/accounts");
   closeDb = dbModule.closeDb;
   db = await dbModule.getDb();
 

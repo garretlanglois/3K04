@@ -13,11 +13,11 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { HistoryBrowser } from "@/components/HistoryBrowser";
 import { ReportBrowser } from "@/components/ReportBrowser";
-import { checkAccess } from "@/lib/checkAccess";
+import { checkAccess } from "@/lib/accounts/checkAccess";
 import {
   getHistoryFilterOptions,
   type HistoryFilterOptions,
-} from "@/lib/history";
+} from "@/lib/history/history";
 
 const TABS = [
   { id: "history", label: "History" },

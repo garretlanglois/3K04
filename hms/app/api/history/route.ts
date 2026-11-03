@@ -14,9 +14,9 @@
  *   503 { error, retry: true }  the database timed out or failed
  */
 
-import { guardedGet } from "@/lib/apiRoute";
-import { searchHistory } from "@/lib/history";
-import { parseHistoryFilters } from "@/lib/historyFilters";
+import { guardedGet } from "@/lib/history/apiRoute";
+import { searchHistory } from "@/lib/history/history";
+import { parseHistoryFilters } from "@/lib/history/historyFilters";
 
 export const GET = guardedGet("SEARCH_HISTORY", "HISTORY", async (request) => {
   const check = parseHistoryFilters(new URL(request.url).searchParams);

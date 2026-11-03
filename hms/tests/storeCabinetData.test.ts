@@ -71,7 +71,7 @@ beforeAll(async () => {
   process.env.ZMQ_PROXY_ENDPOINT = proxy.backEnd.lastEndpoint!;
 
   const dbModule = await import("../lib/db");
-  const linkModule = await import("../lib/adcLink");
+  const linkModule = await import("../lib/adc/adcLink");
   closeDb = dbModule.closeDb;
   stopAdcLink = linkModule.stopAdcLink;
 

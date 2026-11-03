@@ -8,8 +8,8 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { createAccount, updateAccount } from "@/lib/accounts";
-import { requireUser } from "@/lib/session";
+import { createAccount, updateAccount } from "@/lib/accounts/accounts";
+import { requireUser } from "@/lib/accounts/session";
 
 export async function createAccountAction(_: string, form: FormData) {
   return run(async (user) => {

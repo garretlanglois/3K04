@@ -9,8 +9,8 @@
  * Responses: 204 when recorded, 401 when the session has already ended.
  */
 
-import { recordActivity } from "@/lib/auth";
-import { readSessionToken } from "@/lib/session";
+import { recordActivity } from "@/lib/accounts/auth";
+import { readSessionToken } from "@/lib/accounts/session";
 
 export async function POST(request: Request): Promise<Response> {
   const body = await request.json().catch(() => null);

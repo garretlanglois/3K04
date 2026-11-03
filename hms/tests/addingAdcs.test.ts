@@ -29,7 +29,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Database } from "sqlite";
 import { Dealer, Proxy, Router } from "zeromq";
-import type { SessionUser } from "../lib/auth";
+import type { SessionUser } from "../lib/accounts/auth";
 import { DASHBOARD_REFRESH_MS, T_HB_SECONDS } from "../conf/constants";
 
 const RUNNING = Array.from(
@@ -43,9 +43,9 @@ let tempDir: string;
 let proxy: Proxy;
 let proxyRun: Promise<void>;
 let db: Database;
-let registry: typeof import("../lib/registry");
-let cabinets: typeof import("../lib/cabinets");
-let alarms: typeof import("../lib/alarms");
+let registry: typeof import("../lib/adc/registry");
+let cabinets: typeof import("../lib/dashboard/cabinets");
+let alarms: typeof import("../lib/dashboard/alarms");
 let stopAdcLink: () => Promise<void>;
 let closeDb: () => Promise<void>;
 let getDb: () => Promise<Database>;
@@ -119,11 +119,11 @@ beforeAll(async () => {
   process.env.ZMQ_PROXY_ENDPOINT = proxy.backEnd.lastEndpoint!;
 
   const dbModule = await import("../lib/db");
-  const link = await import("../lib/adcLink");
-  const auth = await import("../lib/auth");
-  registry = await import("../lib/registry");
-  cabinets = await import("../lib/cabinets");
-  alarms = await import("../lib/alarms");
+  const link = await import("../lib/adc/adcLink");
+  const auth = await import("../lib/accounts/auth");
+  registry = await import("../lib/adc/registry");
+  cabinets = await import("../lib/dashboard/cabinets");
+  alarms = await import("../lib/dashboard/alarms");
   getDb = dbModule.getDb;
   closeDb = dbModule.closeDb;
   stopAdcLink = link.stopAdcLink;
@@ -163,7 +163,7 @@ afterAll(async () => {
 });
 
 async function signIn(
-  auth: typeof import("../lib/auth"),
+  auth: typeof import("../lib/accounts/auth"),
   username: string,
   role: string,
 ): Promise<SessionUser> {
