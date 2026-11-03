@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-10-31
+ * Last modified: 2026-11-02
  * Purpose: Dashboard home page. Shows each registered ADC's status from the
  * database (HMS-FR-011), the HMS's connections to the ZeroMQ proxy and the
  * SQLite database, and the active alarms (HMS-FR-004). Refreshes every
@@ -295,6 +295,15 @@ function AlarmCard({ alarm, now }: { alarm: ActiveAlarm; now: number }) {
         <dd>
           {formatClock(alarm.raisedAt)} ({timeSince(alarm.raisedAt, now)})
         </dd>
+        {alarm.adcState && (
+          <>
+            <dt>ADC state</dt>
+            <dd>
+              {CONNECTION_LABELS[alarm.adcState.connection]}
+              {alarm.adcState.mode && ` · ${alarm.adcState.mode} mode`}
+            </dd>
+          </>
+        )}
         {alarm.medicationName && (
           <>
             <dt>Medication</dt>

@@ -26,6 +26,10 @@ export const T_HB_SECONDS = 10;
 // N_MISS (HMS-FR-006): heartbeats an ADC can miss before it is Offline.
 export const N_MISS = 3;
 
+// T_ALARM (HMS-FR-004): longest from receiving an alarm until the
+// dashboard shows it, in ms.
+export const T_ALARM_MS = 10_000;
+
 // How often the dashboard reloads its data (HMS-FR-011: within 5 s).
 export const DASHBOARD_REFRESH_MS = 5000;
 
