@@ -12,6 +12,8 @@
     "create-user": "tsx scripts/create-user.ts",
     "seed-demo": "tsx scripts/seed-demo-db.ts",
     "demo-heartbeats": "node test-scripts/demo-heartbeats.mts",
+    "load-test": "tsx scripts/load-test.ts",
+    "uptime": "tsx scripts/uptime-monitor.ts",
     "lint": "eslint",
     "test": "jest",
     "format:check": "prettier --check .",

@@ -63,6 +63,8 @@ export async function startHarness(name: string) {
   const harness = {
     db: db as Database,
     now,
+    // Where ADCs connect (the proxy's encrypted side).
+    endpoint: proxy.frontEnd.lastEndpoint!,
 
     // Adds active cabinets on a ward (created if new) to the registry.
     async register(wardId: string, ...cabinetIds: string[]) {
