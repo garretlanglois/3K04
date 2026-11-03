@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-10-31
+ * Last modified: 2026-11-02
  * GitHub issues:
  *   #12 [HMS-FR-008] Role-based Access
  *       https://github.com/garretlanglois/3K04/issues/12
@@ -49,6 +49,7 @@ beforeAll(async () => {
   const cabinets = await import("../lib/cabinets");
   const history = await import("../lib/history");
   const { GET: historyGet } = await import("../app/api/history/route");
+  const { GET: reportsGet } = await import("../app/api/reports/route");
   closeDb = dbModule.closeDb;
   closeHistoryDb = history.closeHistoryDb;
   db = await dbModule.getDb();
@@ -81,18 +82,14 @@ beforeAll(async () => {
       await registry.getRegistry();
       return true;
     },
-    SEARCH_HISTORY: async ({ cookie }) => {
-      const response = await historyGet(
-        new Request(
-          `http://localhost/api/history?from=${now - 3600}&to=${now + 60}`,
-          { headers: { cookie } },
-        ),
-      );
-      if (response.status === 200) return true;
-      expect(response.status).toBe(403);
-      expect((await response.json()).error).toMatch(/^Access denied\./);
-      return false;
-    },
+    SEARCH_HISTORY: ({ cookie }) =>
+      callApi(
+        historyGet,
+        `/api/history?from=${now - 3600}&to=${now + 60}`,
+        cookie,
+      ),
+    INVENTORY_REPORTS: ({ cookie }) =>
+      callApi(reportsGet, "/api/reports?cabinets=ROLE-TEST-1", cookie),
     EDIT_REGISTRY: async ({ user }) => {
       const cabinetId = `ROLE-TEST-${++registered}`;
       try {
@@ -115,6 +112,22 @@ beforeAll(async () => {
     },
   };
 }, 60_000);
+
+// Calls an API route as a user: true if allowed, false if refused with an
+// access-denied message.
+async function callApi(
+  get: (request: Request) => Promise<Response>,
+  url: string,
+  cookie: string,
+): Promise<boolean> {
+  const response = await get(
+    new Request(`http://localhost${url}`, { headers: { cookie } }),
+  );
+  if (response.status === 200) return true;
+  expect(response.status).toBe(403);
+  expect((await response.json()).error).toMatch(/^Access denied\./);
+  return false;
+}
 
 afterAll(async () => {
   await closeHistoryDb?.();

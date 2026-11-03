@@ -92,7 +92,7 @@ export const FUNCTIONS = {
   INVENTORY_REPORTS: {
     label: "Generate inventory reports",
     roles: ["PHARMACIST"],
-    available: false,
+    available: true,
     source: "HMS-FR-001",
   },
   VIEW_FAULTS: {

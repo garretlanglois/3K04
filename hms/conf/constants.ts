@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-10-31
+ * Last modified: 2026-11-02
  * Purpose: Fixed system constants from the SRS. Unlike config.ts, nothing
  * here comes from the environment, so browser code can import it too.
  */
@@ -10,6 +10,12 @@ export const T_HISTORY_MS = 10_000;
 
 // Longest date range one history search may cover (HMS-FR-005).
 export const HISTORY_MAX_RANGE_DAYS = 30;
+
+// T_REPORT (HMS-FR-001): longest an inventory report may take, in ms.
+export const T_REPORT_MS = 10_000;
+
+// Inventory reports list the faults from this many days back.
+export const REPORT_FAULT_DAYS = 30;
 
 // Most records one history search returns. Narrower filters show the rest.
 export const HISTORY_MAX_RECORDS = 5000;
