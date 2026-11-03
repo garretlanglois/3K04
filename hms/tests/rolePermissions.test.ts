@@ -50,6 +50,7 @@ beforeAll(async () => {
   const alarms = await import("../lib/dashboard/alarms");
   const doses = await import("../lib/doses/doseOrders");
   const inventory = await import("../lib/dashboard/inventory");
+  const configSync = await import("../lib/adc/configSync");
   const cabinets = await import("../lib/dashboard/cabinets");
   const { GET: historyGet } = await import("../app/api/history/route");
   const { GET: reportsGet } = await import("../app/api/reports/route");
@@ -141,6 +142,8 @@ beforeAll(async () => {
           return false;
         },
       ),
+    DISTRIBUTE_CONFIG: ({ user }) =>
+      configSync.publishConfigs(user).then(() => true, refused),
     VIEW_INVENTORY: ({ user }) =>
       inventory.getRestockList(user).then(() => true, refused),
     VIEW_DOSE_ORDERS: ({ user }) =>

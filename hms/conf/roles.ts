@@ -111,7 +111,7 @@ export const FUNCTIONS = {
     label:
       "Change ADC user and medication settings, and check each ADC is up to date",
     roles: ["IT_ADMIN"],
-    available: false,
+    available: true,
     source: "HMS-FR-014",
   },
 } satisfies Record<string, HmsFunction>;

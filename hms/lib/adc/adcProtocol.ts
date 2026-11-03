@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-10-31
+ * Last modified: 2026-11-03
  * Purpose: Defines the ADC -> HMS message format: the common header, the
  * payload of each message type the HMS stores, and the error codes sent
  * back in a NACK. All timestamps are Unix time in seconds.
@@ -162,6 +162,24 @@ export const AdcMessage = z.discriminatedUnion("message_type", [
   SyncBatchMessage,
 ]);
 export type AdcMessage = z.infer<typeof AdcMessage>;
+
+// An ADC asking whether its copy of a configuration is current
+// (HMS-FR-015), giving the version it holds (0 for none).
+export const ConfigRequestMessage = z.strictObject({
+  ...header,
+  message_type: z.literal("CONFIG_REQUEST"),
+  payload: z.strictObject({
+    config_type: z.enum(["AUTHORIZED_USERS", "MEDICATIONS"]),
+    version: z.int().nonnegative(),
+  }),
+});
+
+// An ADC confirming it received one of the HMS's messages.
+export const AdcAckMessage = z.object({
+  ...header,
+  message_type: z.literal("ACK"),
+  payload: z.object({ reply_to: id }),
+});
 
 // Field names that suggest patient information (HMS-NFR-009).
 const PATIENT_FIELD = /patient|health_?card|mrn|date_?of_?birth|^dob$/i;

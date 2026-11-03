@@ -38,6 +38,10 @@ export const T_DOSE_WINDOW_SECONDS = 30 * 60;
 // before it is escalated to charge nurses, in seconds.
 export const T_ESCALATE_SECONDS = 60;
 
+// T_ACK (INT-FR-002, HMS-NFR-012): how long to wait for an ACK before a
+// message is resent, in seconds.
+export const T_ACK_SECONDS = 10;
+
 // T_RETRY (HMS-FR-007): how often the HMS tries to reach an Offline ADC,
 // in seconds.
 export const T_RETRY_SECONDS = 10;
