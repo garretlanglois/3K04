@@ -46,9 +46,15 @@ export function startAdcLink(): void {
 
   // Track the proxy connection for the dashboard. ZeroMQ reconnects on its
   // own, so these fire again whenever the proxy goes down or comes back.
+  // Read with the async iterator rather than events.on(), which shares one
+  // lazily created emitter per process and fails in some test setups.
   setProxyStatus("DISCONNECTED");
-  socket.events.on("connect", () => setProxyStatus("CONNECTED"));
-  socket.events.on("disconnect", () => setProxyStatus("DISCONNECTED"));
+  void (async () => {
+    for await (const event of socket.events) {
+      if (event.type === "connect") setProxyStatus("CONNECTED");
+      if (event.type === "disconnect") setProxyStatus("DISCONNECTED");
+    }
+  })().catch(() => {});
 
   socket.connect(config.zmqProxyEndpoint);
 

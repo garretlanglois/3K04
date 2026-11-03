@@ -118,10 +118,12 @@ test("100 fake messages without a registered sender's credentials are refused an
 });
 
 test("the proxy only talks to encrypted ADCs, and the HMS signs its replies", async () => {
+  // The handshake never completes, so the send or the reply times out.
   const plain = await h.adc("ADC-2", false);
+  plain.sendTimeout = 1000;
   plain.receiveTimeout = 1000;
-  await plain.send(event());
-  await expect(plain.receive()).rejects.toThrow();
+  const attempt = plain.send(event()).then(() => plain.receive());
+  await expect(attempt).rejects.toThrow();
 
   const reply = await exchange(adc2, "ADC-2", event());
   expect(reply).toMatchObject({

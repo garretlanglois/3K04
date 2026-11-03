@@ -103,3 +103,12 @@ to git.
 ## Tests
 
 Run the tests with `npm test`.
+
+With the HMS and proxy running, two longer checks (from the `hms` folder):
+
+- `npm run load-test` runs 10 simulated ADCs for an hour (HMS-NFR-002) and
+  reports lost messages and the 95th-percentile ACK time (INT-NFR-003). Add
+  `-- --minutes 5` for a shorter run.
+- `npm run uptime` checks the HMS every 10 seconds and logs to `uptime.csv`,
+  printing the uptime so far (HMS-NFR-001). List scheduled maintenance
+  windows as `start,end` lines in `maintenance.csv` to leave them out.
