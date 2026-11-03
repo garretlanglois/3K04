@@ -14,6 +14,7 @@ import {
   updateUser,
   withTransaction,
 } from "../db";
+import { publishConfigs } from "../adc/configSync";
 import { hashPassword } from "./password";
 import { requirePermission } from "./permissions";
 
@@ -41,6 +42,8 @@ export async function createAccount(
 ): Promise<void> {
   await requirePermission(admin, "MANAGE_ACCOUNTS");
   await createUser({ username, password, role, createdBy: admin.userId });
+  // ADCs get the new user list (HMS-FR-014).
+  await publishConfigs(admin);
 }
 
 // Changes an account's role, password (if given) and whether it's active.
@@ -71,4 +74,7 @@ export async function updateAccount(
       now,
     });
   });
+  // ADCs get the new user list, so a revoked badge stops working
+  // (HMS-FR-014, HMS-NFR-012).
+  await publishConfigs(admin, now);
 }

@@ -1438,6 +1438,226 @@ export async function clearConnectionAlarms(
 }
 
 // =====================================================================
+// ADC configuration (HMS-FR-014, HMS-FR-015) and the outbox of messages
+// that wait for an ADC's ACK (HMS-NFR-012)
+// =====================================================================
+
+export const CONFIG_TYPES = ["AUTHORIZED_USERS", "MEDICATIONS"] as const;
+export type ConfigType = (typeof CONFIG_TYPES)[number];
+
+// What each configuration holds now: active staff with their badge and
+// role (never passwords), and every medication's limits.
+export async function selectConfigPayloads(): Promise<
+  Record<ConfigType, object[]>
+> {
+  const db = await getDb();
+  return {
+    AUTHORIZED_USERS: await db.all(
+      `SELECT u.user_id, u.badge_id, r.name AS role
+       FROM users u JOIN roles r ON r.role_id = u.role_id
+       WHERE u.is_active = 1 ORDER BY u.user_id`,
+    ),
+    MEDICATIONS: await db.all(
+      `SELECT medication_id, name, par_min, max_dispense
+       FROM medications ORDER BY medication_id`,
+    ),
+  };
+}
+
+export type ConfigVersionRow = {
+  config_id: number;
+  config_type: ConfigType;
+  version: number;
+  payload_json: string;
+};
+
+// The latest version of each configuration type.
+export async function selectLatestConfigs(): Promise<ConfigVersionRow[]> {
+  return (await getDb()).all<ConfigVersionRow[]>(
+    `SELECT config_id, config_type, version, payload_json
+     FROM configuration_versions v
+     WHERE version = (SELECT MAX(version) FROM configuration_versions
+                      WHERE config_type = v.config_type)`,
+  );
+}
+
+export async function insertConfigVersion(
+  db: Database,
+  version: Omit<ConfigVersionRow, "config_id">,
+  createdBy: string,
+  now: number,
+): Promise<void> {
+  await db.run(
+    `INSERT INTO configuration_versions
+       (config_type, version, payload_json, created_by, created_at)
+     VALUES (?, ?, ?, ?, ?)`,
+    version.config_type,
+    version.version,
+    version.payload_json,
+    createdBy,
+    now,
+  );
+}
+
+// Queues a CONFIG_UPDATE for each active ADC that hasn't acknowledged the
+// latest version of a configuration and hasn't got one queued, replacing
+// any older unacknowledged one.
+export async function queueConfigUpdates(now: number): Promise<void> {
+  await withTransaction(async (db) => {
+    const missing = await db.all<(ConfigVersionRow & { cabinet_id: string })[]>(
+      `SELECT c.cabinet_id, v.config_id, v.config_type, v.version,
+              v.payload_json
+       FROM cabinets c
+       CROSS JOIN configuration_versions v
+       LEFT JOIN cabinet_config_state cs
+         ON cs.cabinet_id = c.cabinet_id AND cs.config_type = v.config_type
+       WHERE c.is_active = 1
+         AND v.version = (SELECT MAX(version) FROM configuration_versions
+                          WHERE config_type = v.config_type)
+         AND cs.acknowledged_config_id IS NOT v.config_id
+         AND NOT EXISTS (SELECT 1 FROM outbound_messages o
+                         WHERE o.cabinet_id = c.cabinet_id
+                           AND o.config_id = v.config_id
+                           AND o.status IN ('PENDING', 'SENT'))`,
+    );
+    for (const m of missing) {
+      await db.run(
+        `UPDATE outbound_messages
+         SET status = 'FAILED', last_error = 'Replaced by a newer version'
+         WHERE cabinet_id = ? AND status IN ('PENDING', 'SENT')
+           AND config_id IN (SELECT config_id FROM configuration_versions
+                             WHERE config_type = ?)`,
+        m.cabinet_id,
+        m.config_type,
+      );
+      await db.run(
+        `INSERT INTO outbound_messages
+           (message_id, cabinet_id, message_type, config_id, payload_json,
+            created_at)
+         VALUES ('CFG-' || lower(hex(randomblob(16))), ?, 'CONFIG_UPDATE', ?,
+                 ?, ?)`,
+        m.cabinet_id,
+        m.config_id,
+        JSON.stringify({
+          config_type: m.config_type,
+          version: m.version,
+          items: JSON.parse(m.payload_json),
+        }),
+        now,
+      );
+      await db.run(
+        `INSERT INTO cabinet_config_state
+           (cabinet_id, config_type, desired_config_id)
+         VALUES (?, ?, ?)
+         ON CONFLICT (cabinet_id, config_type) DO UPDATE SET
+           desired_config_id = excluded.desired_config_id`,
+        m.cabinet_id,
+        m.config_type,
+        m.config_id,
+      );
+    }
+  });
+}
+
+// Records the version an ADC says it holds (null if it isn't one the HMS
+// knows), so a newer one is queued if needed.
+export async function setCabinetConfigVersion(
+  cabinetId: string,
+  type: ConfigType,
+  version: number,
+  now: number,
+): Promise<void> {
+  await withTransaction((db) =>
+    db.run(
+      `INSERT INTO cabinet_config_state
+         (cabinet_id, config_type, desired_config_id, acknowledged_config_id,
+          acknowledged_at)
+       SELECT $cabinet, $type, latest.config_id, held.config_id,
+              CASE WHEN held.config_id IS NULL THEN NULL ELSE $now END
+       FROM (SELECT config_id FROM configuration_versions
+             WHERE config_type = $type ORDER BY version DESC LIMIT 1) latest
+       LEFT JOIN configuration_versions held
+         ON held.config_type = $type AND held.version = $version
+       WHERE true
+       ON CONFLICT (cabinet_id, config_type) DO UPDATE SET
+         acknowledged_config_id = excluded.acknowledged_config_id,
+         acknowledged_at = excluded.acknowledged_at`,
+      { $cabinet: cabinetId, $type: type, $version: version, $now: now },
+    ),
+  );
+}
+
+export type OutboundRow = {
+  message_id: string;
+  cabinet_id: string;
+  message_type: string;
+  payload_json: string;
+};
+
+// Unacknowledged messages to send: ones never sent or last sent before
+// sentBefore, or every one for the given cabinet.
+export async function selectDueOutbound(
+  sentBefore: number,
+  cabinetId?: string,
+): Promise<OutboundRow[]> {
+  return (await getDb()).all<OutboundRow[]>(
+    `SELECT message_id, cabinet_id, message_type, payload_json
+     FROM outbound_messages
+     WHERE status IN ('PENDING', 'SENT')
+       AND (cabinet_id = $cabinet
+         OR ($cabinet IS NULL
+           AND (last_sent_at IS NULL OR last_sent_at <= $before)))
+     ORDER BY created_at`,
+    { $before: sentBefore, $cabinet: cabinetId ?? null },
+  );
+}
+
+export async function markOutboundSent(
+  messageId: string,
+  now: number,
+): Promise<void> {
+  await (
+    await getDb()
+  ).run(
+    `UPDATE outbound_messages
+     SET status = 'SENT', last_sent_at = ?, attempt_count = attempt_count + 1
+     WHERE message_id = ? AND status IN ('PENDING', 'SENT')`,
+    now,
+    messageId,
+  );
+}
+
+// Records an ADC's ACK of one of the HMS's messages. For a CONFIG_UPDATE,
+// the ADC now holds that version (HMS-FR-014).
+export async function acknowledgeOutbound(
+  cabinetId: string,
+  messageId: string,
+  now: number,
+): Promise<void> {
+  await withTransaction(async (db) => {
+    const { changes } = await db.run(
+      `UPDATE outbound_messages SET status = 'ACKNOWLEDGED', acknowledged_at = ?
+       WHERE message_id = ? AND cabinet_id = ? AND status IN ('PENDING', 'SENT')`,
+      now,
+      messageId,
+      cabinetId,
+    );
+    if (!changes) return;
+    await db.run(
+      `UPDATE cabinet_config_state
+       SET acknowledged_config_id = o.config_id, acknowledged_at = ?
+       FROM outbound_messages o
+       WHERE o.message_id = ? AND cabinet_config_state.cabinet_id = o.cabinet_id
+         AND cabinet_config_state.config_type =
+           (SELECT config_type FROM configuration_versions
+            WHERE config_id = o.config_id)`,
+      now,
+      messageId,
+    );
+  });
+}
+
+// =====================================================================
 // Low stock (HMS-FR-010)
 // =====================================================================
 

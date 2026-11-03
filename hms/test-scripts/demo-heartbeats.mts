@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-11-02
+ * Last modified: 2026-11-03
  * Purpose: Keeps the demo ADCs Online. The dashboard shows an ADC as
  * Offline once it misses N_MISS heartbeats, so this acts as each Online
  * cabinet from scripts/seed-demo-db.ts and sends a HEARTBEAT every T_HB
@@ -57,12 +57,21 @@ const sockets = cabinetIds.map((cabinetId) => {
   // The HMS knows each ADC by this ID, so it must be the cabinet ID.
   const socket = new Dealer({ routingId: cabinetId, linger: 0 });
   socket.connect(values.endpoint);
-  // Read and drop any replies so they don't pile up.
+  // Read replies so they don't pile up, and acknowledge configuration
+  // updates as a real ADC would (HMS-FR-014).
   (async () => {
     try {
       for await (const [reply] of socket) {
-        const text = reply.toString();
-        if (text.includes('"NACK"')) console.error(`${cabinetId}: ${text}`);
+        const message = JSON.parse(reply.toString());
+        if (message.message_type === "NACK") {
+          console.error(`${cabinetId}: ${reply.toString()}`);
+        }
+        if (message.message_type === "CONFIG_UPDATE") {
+          void send(socket, cabinetId, "ACK", { reply_to: message.message_id });
+          console.log(
+            `${cabinetId} accepted ${message.payload.config_type} version ${message.payload.version}.`,
+          );
+        }
       }
     } catch {
       // The socket was closed.
