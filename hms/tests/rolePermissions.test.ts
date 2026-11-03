@@ -48,6 +48,7 @@ beforeAll(async () => {
   const registry = await import("../lib/adc/registry");
   const accounts = await import("../lib/accounts/accounts");
   const alarms = await import("../lib/dashboard/alarms");
+  const doses = await import("../lib/doses/doseOrders");
   const cabinets = await import("../lib/dashboard/cabinets");
   const { GET: historyGet } = await import("../app/api/history/route");
   const { GET: reportsGet } = await import("../app/api/reports/route");
@@ -74,6 +75,15 @@ beforeAll(async () => {
   // A ward and an alarm per attempt, for acknowledging.
   await db.run(
     "INSERT INTO wards (ward_id, name) VALUES ('ROLE-WARD', 'Role ward')",
+  );
+  // A cabinet and medication for dose orders.
+  await db.run(
+    `INSERT INTO cabinets (cabinet_id, ward_id, registered_at, credential_ref)
+     VALUES ('ROLE-ADC', 'ROLE-WARD', ?, 'test-key')`,
+    now,
+  );
+  await db.run(
+    "INSERT INTO medications (medication_id, name, max_dispense) VALUES ('ROLE-MED', 'Role medication', 1)",
   );
   let alarmCount = 0;
   let registered = 0;
@@ -130,6 +140,17 @@ beforeAll(async () => {
           return false;
         },
       ),
+    VIEW_DOSE_ORDERS: ({ user }) =>
+      doses.listDoseOrders(user).then(() => true, refused),
+    MANAGE_DOSE_ORDERS: ({ user }) =>
+      doses
+        .createDoseOrder(user, {
+          cabinetId: "ROLE-ADC",
+          medicationId: "ROLE-MED",
+          quantity: 1,
+          scheduledAt: now + 3600,
+        })
+        .then(() => true, refused),
     MANAGE_ACCOUNTS: async ({ user }) => {
       const username = `role.created.${++created}`;
       try {
@@ -171,6 +192,12 @@ beforeAll(async () => {
     },
   };
 }, 60_000);
+
+// For an attempt that was refused: checks it was an access-denied error.
+function refused(err: Error): false {
+  expect(err.message).toMatch(/^Access denied\./);
+  return false;
+}
 
 // Calls an API route as a user: true if allowed, false if refused with an
 // access-denied message.

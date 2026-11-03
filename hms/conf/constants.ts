@@ -30,6 +30,10 @@ export const N_MISS = 3;
 // dashboard shows it, in ms.
 export const T_ALARM_MS = 10_000;
 
+// T_DOSE_WINDOW (HMS-FR-009): how long after its scheduled time a dose can
+// be dispensed before it counts as missed, in seconds.
+export const T_DOSE_WINDOW_SECONDS = 30 * 60;
+
 // T_ESCALATE (HMS-FR-013): how long a critical alarm can go unacknowledged
 // before it is escalated to charge nurses, in seconds.
 export const T_ESCALATE_SECONDS = 60;
