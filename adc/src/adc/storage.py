@@ -255,14 +255,21 @@ class InventoryStore:
     def close(self) -> None:
         self._db.close()
 
+    _REQUEST_COLUMNS = (
+        'transaction_id, cabinet_id, medication_id, user_id, operation, '
+        'requested_quantity, prior_quantity, status, access_possible, created_at'
+    )
+
     def request(self, transaction_id):
-        row = self._db.execute('SELECT * FROM access_requests WHERE transaction_id = ?',
+        """Return the public request fields for a transaction ID."""
+        row = self._db.execute(f'SELECT {self._REQUEST_COLUMNS} FROM access_requests WHERE transaction_id = ?',
                                (transaction_id,)).fetchone()
         return dict(row) if row else None
 
     def open_requests(self, cabinet_id):
         return tuple(dict(row) for row in self._db.execute(
-            "SELECT * FROM access_requests WHERE cabinet_id = ? AND status IN ('ACTIVE', 'UNRESOLVED')",
+            f"SELECT {self._REQUEST_COLUMNS} FROM access_requests "
+            "WHERE cabinet_id = ? AND status IN ('ACTIVE', 'UNRESOLVED')",
             (cabinet_id,)))
 
     def begin_access(self, cabinet_id, medication_id, quantity, operation, user_id, transaction_id):

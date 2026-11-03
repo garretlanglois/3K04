@@ -48,6 +48,13 @@ class DispensingCompletionTests(unittest.TestCase):
         self.assertEqual(self.store.request(transaction_id)['status'], status)
         self.assertEqual(self.store.pending_transactions(), ())
 
+    def test_release_requires_a_recorded_request(self):
+        for transaction_id in ('unknown-request', None):
+            with self.subTest(transaction_id=transaction_id):
+                with self.assertRaisesRegex(TransitionRejected, 'recorded access request'):
+                    self.cabinet.release_drawer(transaction_id)
+                self.assertTrue(self.drawer.locked)
+
     def test_authorized_request_is_committed_before_unlocking(self):
         original_unlock = self.drawer.unlock
         observed_events = []
@@ -61,7 +68,9 @@ class DispensingCompletionTests(unittest.TestCase):
                 self.assertEqual(event['event_type'], 'REQUEST_AUTHORIZED')
                 self.assertEqual(event['decision'], 'AUTHORIZED')
                 self.assertEqual(event['requested_quantity'], 2)
-                self.assertEqual(observer.request(event['transaction_id'])['status'], 'ACTIVE')
+                request = observer.request(event['transaction_id'])
+                self.assertEqual(request['status'], 'ACTIVE')
+                self.assertTrue(request['access_possible'])
                 self.assertEqual(observer.get('CAB1', 'MED1').quantity, 10)
                 self.assertEqual(observer.pending_transactions(), ())
                 self.assertTrue(self.drawer.locked)

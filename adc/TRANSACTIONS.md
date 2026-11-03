@@ -16,11 +16,9 @@ service = cabinet.dispensing
 request = service.begin(2, user_id='TEST-NURSE-001')
 transaction_id = request['transaction_id']
 
-# Simulation controls only: the real UI would obtain operator/sensor feedback.
-drawer = cabinet._hardware.drawers[0]
-drawer.open()
+cabinet.open_simulated_drawer()
 # Operator removes medication and confirms the actual quantity.
-drawer.close()
+cabinet.close_simulated_drawer()
 result = service.confirm(transaction_id, 2, user_id='TEST-NURSE-001')
 print(result.quantity_before, result.quantity_after)
 ```
@@ -55,7 +53,7 @@ An intent saved before any possible access can be cancelled on startup.
 
 An unresolved request blocks new standard operations and recovery. The last
 recorded stock remains visible but is unverified until reconciliation. Inspect
-`service.store.open_requests(cabinet.cabinet_id)` to find affected requests.
+`service.open_requests()` to find affected requests.
 
 After clearing hardware failures and closing the drawer, an authorized stock
 manager confirms a physical count:
@@ -71,6 +69,15 @@ original evidence. It does not itself clear Fault. Maintenance recovery verifies
 inventory/storage, the absence of unresolved requests, cleared hardware signals,
 and closed/locked feedback, records actor acknowledgement, then runs self-test.
 Do not put patient names or clinical details in free-text reasons.
+
+## Module boundaries
+
+The course's *Project Best Practices – Fall 2026* recommends cohesive modules
+with clear responsibilities (§1) and software interfaces for sensors and
+actuators (§3, Part A). The cabinet controller owns drawer commands and feedback.
+The dispensing service coordinates authorization and persistence, saving intent
+and possible access before requesting release. The workflow supplies a request
+summary to the UI, which depends on the workflow's display fields.
 
 ## Feedback simulation
 
