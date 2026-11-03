@@ -47,4 +47,39 @@ npm run proxy   # the ZeroMQ proxy
 npm run dev     # the Next.js server
 ```
 
+## Running the demo
+
+For a demo, the HMS can run on a separate database, `demo.db`, filled with
+ten pre-made ADCs and 35 days of history: dispenses, restocks, alarms,
+inventory, dose orders and configuration versions. The ADCs are in
+different states: Online, Offline, Maintenance, Fault, a data error, and one
+that was retired and replaced.
+
+All times are relative to when the file is built, so build it shortly before
+the demo (from the `hms` folder). `--force` replaces an existing `demo.db`:
+
+```bash
+npm run seed-demo -- --force
+```
+
+Start the proxy and the server on it:
+
+```bash
+DB_FILE=demo.db npm run dev:all
+```
+
+The dashboard only shows an ADC as Online if it sent a message in the last
+30 seconds. In a second terminal, send heartbeats for the ADCs that should be
+Online:
+
+```bash
+npm run demo-heartbeats
+```
+
+Stop it with Ctrl+C to watch those ADCs go Offline. Sign in with the demo
+accounts listed on the login page. `demo.db` is not committed to git; build
+it again whenever you need fresh dates.
+
+## Tests
+
 Run the tests with `npm test`.

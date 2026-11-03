@@ -9,6 +9,8 @@
     "start": "next start",
     "proxy": "node zmq/proxy.mts",
     "create-user": "tsx scripts/create-user.ts",
+    "seed-demo": "tsx scripts/seed-demo-db.ts",
+    "demo-heartbeats": "node test-scripts/demo-heartbeats.mts",
     "lint": "eslint",
     "test": "jest",
     "format:check": "prettier --check .",
