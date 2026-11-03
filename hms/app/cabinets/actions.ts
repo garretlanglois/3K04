@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-10-31
+ * Last modified: 2026-11-03
  * Purpose: Server actions for the ADC registry on the Cabinets page. Each
  * one checks the session and role on the server, so a request sent without
  * the page can't skip the checks.
@@ -28,13 +28,16 @@ export async function registerAction(
   formData: FormData,
 ): Promise<RegistryActionState> {
   const cabinetId = String(formData.get("cabinetId") ?? "");
+  let credential = "";
   return run(
-    (user) =>
-      registerCabinet(user, {
+    async (user) => {
+      credential = await registerCabinet(user, {
         cabinetId,
         ...wardInput(formData),
-      }),
-    `Registered ${cabinetId.trim()}. Its messages are accepted from now on.`,
+      });
+    },
+    () =>
+      `Registered ${cabinetId.trim()}. Enter this key on the ADC; its messages are accepted when they carry it: ${credential}`,
   );
 }
 
@@ -70,7 +73,8 @@ function wardInput(formData: FormData) {
 
 async function run(
   edit: (user: Awaited<ReturnType<typeof requireUser>>) => Promise<void>,
-  success: string,
+  // A function when the message depends on the edit's result.
+  success: string | (() => string),
 ): Promise<RegistryActionState> {
   const user = await requireUser();
   try {
@@ -87,5 +91,8 @@ async function run(
   }
   // Show the change on this page right away.
   refresh();
-  return { ok: true, message: success };
+  return {
+    ok: true,
+    message: typeof success === "function" ? success() : success,
+  };
 }

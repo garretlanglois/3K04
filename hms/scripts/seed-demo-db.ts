@@ -441,12 +441,15 @@ async function seedDemoData(
       `INSERT INTO cabinets
          (cabinet_id, ward_id, is_active, registered_at, retired_at,
           credential_ref)
-       VALUES (?, ?, ?, ?, ?, 'NONE')`,
+       VALUES (?, ?, ?, ?, ?, ?)`,
       cabinet.id,
       cabinet.wardId,
       retiredAt ? 0 : 1,
       registeredAt,
       retiredAt,
+      // The key its messages must carry (INT-NFR-001). Predictable, for
+      // the demo scripts.
+      `demo-key-${cabinet.id}`,
     );
     await logAction(db, {
       userId: itAdmin,

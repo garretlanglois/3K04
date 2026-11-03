@@ -172,6 +172,7 @@ function header(type: string, occurredAt: number) {
     message_id: nextId(type),
     message_type: type,
     protocol_version: 1,
+    credential: "test-key",
     cabinet_id: CABINET_ID,
     occurred_at: occurredAt,
   };
@@ -181,7 +182,9 @@ function expectAck(reply: Reply, messageId: string, extra: object = {}): void {
   expect(reply).toEqual({
     message_id: expect.any(String),
     message_type: "ACK",
-    protocol_version: 1,
+    protocol_version: 2,
+    // The HMS signs its messages too (INT-NFR-001).
+    credential: expect.any(String),
     cabinet_id: CABINET_ID,
     occurred_at: expect.any(Number),
     payload: { reply_to: messageId, ...extra },

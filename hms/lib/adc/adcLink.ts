@@ -188,6 +188,7 @@ export function sendMessage(
 ): Promise<void> {
   return sendToAdc(cabinetId, {
     message_id: messageId,
+    credential: config.hmsCredential,
     message_type: messageType,
     protocol_version: PROTOCOL_VERSION,
     cabinet_id: cabinetId,

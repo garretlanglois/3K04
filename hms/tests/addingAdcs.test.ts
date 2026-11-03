@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-10-31
+ * Last modified: 2026-11-03
  * GitHub issues:
  *   #38 [HMS-NFR-010] Adding of ADCs
  *       https://github.com/garretlanglois/3K04/issues/38
@@ -71,13 +71,19 @@ class FakeAdc {
     this.socket.connect(endpoint);
   }
 
-  send(type: string, payload?: object): Promise<void> {
+  async send(type: string, payload?: object): Promise<void> {
+    // Signed with the key the registry gave this cabinet (INT-NFR-001).
+    const registered = await db.get(
+      "SELECT credential_ref FROM cabinets WHERE cabinet_id = ?",
+      this.cabinetId,
+    );
     return this.socket.send(
       JSON.stringify({
         message_id: `${this.cabinetId}-${type}-${++this.count}`,
         message_type: type,
         protocol_version: 1,
         occurred_at: Math.floor(Date.now() / 1000),
+        credential: registered?.credential_ref,
         ...(payload ? { payload } : {}),
       }),
     );

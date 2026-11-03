@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-11-02
+ * Last modified: 2026-11-03
  * GitHub issue: #8 [HMS-FR-004] Display Alarms
  *   https://github.com/garretlanglois/3K04/issues/8
  * Purpose: Verifies HMS-FR-004: "The HMS shall display alarms received
@@ -124,6 +124,7 @@ async function post(
       message_type: type,
       protocol_version: 1,
       occurred_at: now(),
+      credential: "test-key",
       payload,
     }),
   );

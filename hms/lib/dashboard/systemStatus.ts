@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-11-02
+ * Last modified: 2026-11-03
  * Purpose: Reports the health of the HMS's own connections for the
  * dashboard: the link to the ZeroMQ proxy and the SQLite database.
  * Holds no sockets itself, so pages can read it without loading ZeroMQ.
@@ -8,7 +8,7 @@
 
 import path from "node:path";
 import { config } from "../../conf/config";
-import { pingDb } from "../db";
+import { pingDb, selectRecentRejections } from "../db";
 
 export type ProxyStatus = {
   state: "CONNECTED" | "DISCONNECTED" | "NOT_STARTED";
@@ -77,4 +77,30 @@ export async function checkDatabase(): Promise<DatabaseStatus> {
   } finally {
     clearTimeout(timer);
   }
+}
+
+// What each NACK code means, in plain words (HMS-NFR-007).
+const PLAIN_REASONS: Record<string, string> = {
+  MALFORMED: "the message wasn't in the agreed format",
+  WRONG_CABINET: "the message named a different cabinet",
+};
+
+export type Rejection = { cabinetId: string; reason: string; at: number };
+
+// ADC messages rejected in the last hour, to alert users (HMS-FR-016).
+export async function getRecentRejections(
+  now: number = Math.floor(Date.now() / 1000),
+): Promise<{ count: number; latest: Rejection[] }> {
+  const { count, latest } = await selectRecentRejections(now - 3600);
+  return {
+    count,
+    latest: latest.map((row) => {
+      const details = JSON.parse(row.details_json);
+      return {
+        cabinetId: details.cabinet_id,
+        reason: PLAIN_REASONS[details.error_code] ?? details.error,
+        at: row.occurred_at,
+      };
+    }),
+  };
 }

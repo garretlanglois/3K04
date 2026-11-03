@@ -9,8 +9,11 @@
 import { z } from "zod";
 
 // The protocol version the HMS sends, and the versions it accepts.
-export const PROTOCOL_VERSION = 1;
-export const SUPPORTED_PROTOCOL_VERSIONS: readonly number[] = [1];
+// Version 2 messages must name their cabinet in the header; version 1 may
+// leave it out. Each side accepts the current and previous version
+// (INT-NFR-004). See docs/adc-protocol.md.
+export const PROTOCOL_VERSION = 2;
+export const SUPPORTED_PROTOCOL_VERSIONS: readonly number[] = [1, 2];
 
 // How far ahead of the HMS clock a message timestamp may be (HMS-FR-016).
 // Older timestamps are allowed because buffered messages arrive late.
@@ -57,6 +60,9 @@ const header = {
   protocol_version: z.int().positive(),
   occurred_at: timestamp,
   cabinet_id: id.optional(),
+  // The sender's registered key (INT-NFR-001). Checked for every message
+  // from an ADC; not needed on messages inside a SYNC_BATCH.
+  credential: z.string().max(256).optional(),
 };
 
 const HeartbeatMessage = z.strictObject({
