@@ -386,6 +386,7 @@ describe("#60 US-HMS-04: Centralized historical log viewing", () => {
       message_id: "offline-batch-1",
       message_type: "SYNC_BATCH",
       protocol_version: 1,
+      credential: "test-key",
       occurred_at: end,
       payload: {
         batch_id: "OFFLINE-1",

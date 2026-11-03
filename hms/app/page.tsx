@@ -23,7 +23,11 @@ import {
 } from "@/lib/dashboard/cabinets";
 import { requireUser } from "@/lib/accounts/session";
 import { getRestockList } from "@/lib/dashboard/inventory";
-import { checkDatabase, getProxyStatus } from "@/lib/dashboard/systemStatus";
+import {
+  checkDatabase,
+  getProxyStatus,
+  getRecentRejections,
+} from "@/lib/dashboard/systemStatus";
 import {
   getActiveAlarms,
   escalatedFor,
@@ -219,6 +223,7 @@ async function SystemStatusCards() {
   await requireUser();
   const proxy = getProxyStatus();
   const database = await checkDatabase();
+  const rejected = await getRecentRejections();
 
   return (
     <div className="flex flex-col gap-4">
@@ -248,6 +253,26 @@ async function SystemStatusCards() {
             : ["Error", database.error],
         ]}
       />
+      {rejected.count > 0 && (
+        // Messages the HMS couldn't accept are not stored (HMS-FR-016).
+        <div
+          role="alert"
+          className="w-80 border-2 border-black bg-amber-100 p-4 text-sm text-black"
+        >
+          <p className="font-semibold">
+            {rejected.count} ADC message
+            {rejected.count === 1 ? " was" : "s were"} rejected in the last hour
+            and not stored.
+          </p>
+          <ul className="mt-2 list-disc pl-5">
+            {rejected.latest.map((r, i) => (
+              <li key={i}>
+                {formatClock(r.at)}, {r.cabinetId}: {r.reason}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }

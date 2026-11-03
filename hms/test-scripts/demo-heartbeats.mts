@@ -21,7 +21,8 @@
 
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
-import { Dealer } from "zeromq";
+import { curveKeyPair, Dealer } from "zeromq";
+import keys from "../zmq/curve-keys.json" with { type: "json" };
 
 // The cabinets the seed script leaves Online. ADC-4B-02 (Offline) and
 // ADC-SURG-02 (data error) are left out on purpose.
@@ -55,7 +56,15 @@ const dropped = new Set<string>();
 
 const sockets = cabinetIds.map((cabinetId) => {
   // The HMS knows each ADC by this ID, so it must be the cabinet ID.
-  const socket = new Dealer({ routingId: cabinetId, linger: 0 });
+  // Encrypted with CurveZMQ, like a real ADC (INT-NFR-002).
+  const { publicKey, secretKey } = curveKeyPair();
+  const socket = new Dealer({
+    routingId: cabinetId,
+    linger: 0,
+    curveServerKey: keys.serverPublicKey,
+    curvePublicKey: publicKey,
+    curveSecretKey: secretKey,
+  });
   socket.connect(values.endpoint);
   // Read replies so they don't pile up, and acknowledge configuration
   // updates as a real ADC would (HMS-FR-014).
@@ -90,7 +99,10 @@ function send(
   return socket.send(
     JSON.stringify({
       message_id: `${cabinetId}-${type}-${runId}-${++sent}`,
-      protocol_version: 1,
+      protocol_version: 2,
+      cabinet_id: cabinetId,
+      // The demo database's key for this ADC (INT-NFR-001).
+      credential: `demo-key-${cabinetId}`,
       occurred_at: Math.floor(Date.now() / 1000),
       message_type: type,
       payload,

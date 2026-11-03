@@ -27,6 +27,7 @@ import {
   findAlarmCabinet,
   findMessageSender,
   findUnknownIds,
+  getDb,
   insertEventRecord,
   insertReceivedMessage,
   insertSyncBatch,
@@ -83,11 +84,19 @@ export async function ingestAdcMessage(
   }
 
   const messageType = readString(json, "message_type");
+  const messageId = readString(json, "message_id");
   if (messageType && UNSTORED_MESSAGE_TYPES.includes(messageType)) {
+    // Not stored, but still only accepted from a registered sender.
+    const cabinet = await findActiveCabinet(await getDb(), cabinetId);
+    const error = credentialError(cabinetId, cabinet, json);
+    if (error) {
+      return reject(cabinetId, messageId, receivedAt, {
+        code: ErrorCode.DATA_ERROR,
+        error,
+      });
+    }
     return { kind: "ignored", messageType };
   }
-
-  const messageId = readString(json, "message_id");
 
   try {
     const message = validate(cabinetId, json, receivedAt);
@@ -124,6 +133,12 @@ function validate(
         `Protocol version ${item.protocol_version} is not supported.`,
       );
     }
+    if (item.protocol_version >= 2 && item.cabinet_id === undefined) {
+      throw new Rejection(
+        ErrorCode.MALFORMED,
+        `Protocol version 2 messages must name their cabinet (${item.message_id}).`,
+      );
+    }
     if (item.cabinet_id !== undefined && item.cabinet_id !== cabinetId) {
       throw new Rejection(
         ErrorCode.WRONG_CABINET,
@@ -145,7 +160,7 @@ function validate(
     if (time > latest) {
       throw new Rejection(
         ErrorCode.DATA_ERROR,
-        `Timestamp ${time} is more than ${MAX_CLOCK_AHEAD_SECONDS} seconds ahead of the HMS clock.`,
+        `Its time is more than ${MAX_CLOCK_AHEAD_SECONDS} seconds ahead of the HMS clock.`,
       );
     }
   }
@@ -161,12 +176,8 @@ async function storeMessage(
   receivedAt: number,
 ): Promise<{ stored: boolean; reconnected: boolean }> {
   const cabinet = await findActiveCabinet(db, cabinetId);
-  if (!cabinet) {
-    throw new Rejection(
-      ErrorCode.DATA_ERROR,
-      `Cabinet ${cabinetId} is not registered.`,
-    );
-  }
+  const error = credentialError(cabinetId, cabinet, message);
+  if (error || !cabinet) throw new Rejection(ErrorCode.DATA_ERROR, error!);
 
   const duplicate = await isAlreadyStored(db, cabinet, message.message_id);
 
@@ -435,6 +446,21 @@ async function reject(
     error,
   });
   return { kind: "rejected", messageId, code, error };
+}
+
+// Why the message can't be accepted from this sender, or null if it can:
+// the cabinet must be registered and the message must carry its key
+// (HMS-FR-016, INT-NFR-001).
+function credentialError(
+  cabinetId: string,
+  cabinet: Cabinet | undefined,
+  message: unknown,
+): string | null {
+  if (!cabinet) return `Cabinet ${cabinetId} is not registered.`;
+  if (readString(message, "credential") !== cabinet.credential_ref) {
+    return `The message doesn't carry ${cabinetId}'s credentials.`;
+  }
+  return null;
 }
 
 function allMessages(message: AdcMessage): (AdcMessage | SingleMessage)[] {

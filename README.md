@@ -38,7 +38,9 @@ usernames and passwords on the login page. They are off in production builds.
 Set `HMS_DEMO_ACCOUNTS=false` to turn them off, or `true` to force them on.
 
 Sessions lock after 5 minutes without keyboard or mouse input. ADCs
-connect to the proxy at `tcp://localhost:5555`. Ctrl+C stops both, and each
+connect to the proxy at `tcp://localhost:5555`, encrypted with CurveZMQ, and
+sign each message with the key the HMS gives them when they are registered.
+The message format is in [hms/docs/adc-protocol.md](hms/docs/adc-protocol.md). Ctrl+C stops both, and each
 line of output is labelled `[proxy]` or `[next]`.
 
 To run only one of them:

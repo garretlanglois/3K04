@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-11-02
+ * Last modified: 2026-11-03
  * Purpose: The ADC registry (HMS-FR-017). IT Admins register, move and
  * retire ADCs here. Adding or replacing an ADC needs only these registry
  * edits, with no code change or restart (HMS-NFR-010): incoming messages
@@ -11,6 +11,7 @@
  * refused and logged as ACCESS_DENIED.
  */
 
+import { randomUUID } from "node:crypto";
 import { roleCan } from "../../conf/roles";
 import { nowSeconds } from "./adcProtocol";
 import type { SessionUser } from "../accounts/auth";
@@ -49,10 +50,6 @@ export { AccessDeniedError } from "../accounts/permissions";
 // Cabinet IDs are also the ADCs' ZeroMQ routing IDs, so keep them plain.
 const CABINET_ID = /^[A-Za-z0-9._-]{1,64}$/;
 
-// Message authentication (INT-NFR-001) isn't built yet, so new cabinets
-// get no credential; this marks the column until it is.
-const NO_CREDENTIAL = "NONE";
-
 // Which roles may edit is set in conf/roles.ts (EDIT_REGISTRY).
 export function canEditRegistry(user: Pick<SessionUser, "role">): boolean {
   return roleCan(user.role, "EDIT_REGISTRY");
@@ -78,12 +75,13 @@ export async function getRegistry(): Promise<{
 }
 
 // Registers a new ADC on an existing ward, or on a new ward created by
-// name. Its messages are accepted from then on.
+// name. Its messages are accepted from then on if they carry the returned
+// key, which the IT Admin enters on the ADC (INT-NFR-001).
 export async function registerCabinet(
   user: SessionUser,
   input: { cabinetId: string; wardId?: string; newWardName?: string },
   now: number = nowSeconds(),
-): Promise<void> {
+): Promise<string> {
   const cabinetId = input.cabinetId.trim();
   await requireEditor(user, cabinetId, now);
   if (!CABINET_ID.test(cabinetId)) {
@@ -92,6 +90,7 @@ export async function registerCabinet(
     );
   }
 
+  const credential = randomUUID();
   await withTransaction(async (db) => {
     const existing = await findCabinet(cabinetId, true);
     if (existing) {
@@ -103,7 +102,7 @@ export async function registerCabinet(
     }
 
     const ward = await resolveWard(db, input, now, user);
-    await insertCabinet(db, cabinetId, ward.wardId, NO_CREDENTIAL, now);
+    await insertCabinet(db, cabinetId, ward.wardId, credential, now);
     await logAction(db, {
       userId: user.userId,
       cabinetId,
@@ -115,6 +114,7 @@ export async function registerCabinet(
       now,
     });
   });
+  return credential;
 }
 
 // Moves an active ADC to another ward (or a new ward created by name).

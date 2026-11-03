@@ -683,6 +683,26 @@ export async function logDataError(
   );
 }
 
+// ADC messages rejected since the given time (HMS-FR-016): how many, and
+// the latest few.
+export async function selectRecentRejections(since: number): Promise<{
+  count: number;
+  latest: { occurred_at: number; details_json: string }[];
+}> {
+  const db = await getDb();
+  const where = "WHERE action = 'DATA_ERROR' AND occurred_at >= ?";
+  const { count } = (await db.get<{ count: number }>(
+    `SELECT COUNT(*) AS count FROM user_action_logs ${where}`,
+    since,
+  ))!;
+  const latest = await db.all<{ occurred_at: number; details_json: string }[]>(
+    `SELECT occurred_at, details_json FROM user_action_logs ${where}
+     ORDER BY log_id DESC LIMIT 3`,
+    since,
+  );
+  return { count, latest };
+}
+
 // =====================================================================
 // Users and sessions
 // =====================================================================
@@ -1037,14 +1057,19 @@ export async function insertWard(
 // or not at all.
 // =====================================================================
 
-export type CabinetRef = { cabinet_id: string; ward_id: string };
+export type CabinetRef = {
+  cabinet_id: string;
+  ward_id: string;
+  // The key its messages must carry (INT-NFR-001).
+  credential_ref: string;
+};
 
 export async function findActiveCabinet(
   db: Database,
   cabinetId: string,
 ): Promise<CabinetRef | undefined> {
   return db.get<CabinetRef>(
-    `SELECT cabinet_id, ward_id FROM cabinets
+    `SELECT cabinet_id, ward_id, credential_ref FROM cabinets
      WHERE cabinet_id = ? AND is_active = 1`,
     cabinetId,
   );

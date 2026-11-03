@@ -54,7 +54,7 @@ beforeAll(async () => {
   await db.run("INSERT INTO wards VALUES ('W1', 'Ward 1')");
   await db.run(
     `INSERT INTO cabinets (cabinet_id, ward_id, registered_at, credential_ref)
-     VALUES ('ADC-1', 'W1', ?, 'key')`,
+     VALUES ('ADC-1', 'W1', ?, 'test-key')`,
     now - 100,
   );
   await auth.createUser({
@@ -68,6 +68,7 @@ beforeAll(async () => {
     message_id: "event-1",
     message_type: "EVENT",
     protocol_version: 1,
+    credential: "test-key",
     occurred_at: now - 50,
     payload: { records: [{ event_type: "DISPENSE", quantity: 2 }] },
   });
@@ -75,6 +76,7 @@ beforeAll(async () => {
     message_id: "batch-1",
     message_type: "SYNC_BATCH",
     protocol_version: 1,
+    credential: "test-key",
     occurred_at: now - 10,
     payload: {
       batch_id: "B1",
@@ -159,6 +161,7 @@ describe("#45 HMS-NFR-017: stored events and action logs can't be edited or dele
       message_id: "event-3",
       message_type: "EVENT",
       protocol_version: 1,
+      credential: "test-key",
       occurred_at: now - 5,
       payload: { records: [{ event_type: "WASTE", quantity: 1 }] },
     });
