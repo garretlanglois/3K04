@@ -1438,6 +1438,176 @@ export async function clearConnectionAlarms(
 }
 
 // =====================================================================
+// Dose orders (HMS-FR-020) and missed doses (HMS-FR-009). Orders hold no
+// patient information (HMS-NFR-009).
+// =====================================================================
+
+export type DoseOrderRow = {
+  order_id: string;
+  medication_id: string;
+  medication: string;
+  quantity: number;
+  scheduled_at: number;
+  ward_id: string;
+  cabinet_id: string;
+  status: string;
+};
+
+// The latest 200 orders, newest scheduled time first.
+export async function selectDoseOrders(): Promise<DoseOrderRow[]> {
+  return (await getDb()).all<DoseOrderRow[]>(
+    `SELECT o.order_id, o.medication_id, m.name AS medication, o.quantity,
+            o.scheduled_at, o.ward_id, o.cabinet_id, o.status
+     FROM dose_orders o JOIN medications m ON m.medication_id = o.medication_id
+     ORDER BY o.scheduled_at DESC LIMIT 200`,
+  );
+}
+
+// The active cabinets and the medications an order can be for.
+export async function selectDoseOrderOptions(): Promise<{
+  cabinets: string[];
+  medications: { medication_id: string; name: string }[];
+}> {
+  const db = await getDb();
+  const cabinets = await db.all<{ cabinet_id: string }[]>(
+    "SELECT cabinet_id FROM cabinets WHERE is_active = 1 ORDER BY cabinet_id",
+  );
+  return {
+    cabinets: cabinets.map((c) => c.cabinet_id),
+    medications: await db.all(
+      "SELECT medication_id, name FROM medications ORDER BY name",
+    ),
+  };
+}
+
+// Adds an order on the cabinet's ward. Returns false if the cabinet isn't
+// an active one.
+export async function insertDoseOrder(
+  db: Database,
+  order: {
+    orderId: string;
+    medicationId: string;
+    quantity: number;
+    scheduledAt: number;
+    cabinetId: string;
+    createdBy: string;
+    now: number;
+  },
+): Promise<boolean> {
+  const { changes } = await db.run(
+    `INSERT INTO dose_orders
+       (order_id, medication_id, quantity, scheduled_at, ward_id, cabinet_id,
+        created_by, created_at, updated_at)
+     SELECT ?, ?, ?, ?, ward_id, cabinet_id, ?, ?, ?
+     FROM cabinets WHERE cabinet_id = ? AND is_active = 1`,
+    order.orderId,
+    order.medicationId,
+    order.quantity,
+    order.scheduledAt,
+    order.createdBy,
+    order.now,
+    order.now,
+    order.cabinetId,
+  );
+  return Boolean(changes);
+}
+
+// Moves a scheduled order to a new time, or cancels it (scheduledAt null).
+// Returns false if there's no such order still waiting to be dispensed.
+export async function changeDoseOrderRow(
+  db: Database,
+  orderId: string,
+  scheduledAt: number | null,
+  now: number,
+): Promise<boolean> {
+  const { changes } = await db.run(
+    `UPDATE dose_orders SET
+       scheduled_at = COALESCE(?, scheduled_at),
+       status = CASE WHEN ? IS NULL THEN 'CANCELLED' ELSE 'SCHEDULED' END,
+       cancelled_at = CASE WHEN ? IS NULL THEN ? END,
+       updated_at = ?
+     WHERE order_id = ? AND status IN ('SCHEDULED', 'AWAITING_SYNC')`,
+    scheduledAt,
+    scheduledAt,
+    scheduledAt,
+    now,
+    now,
+    orderId,
+  );
+  return Boolean(changes);
+}
+
+export type DueDoseOrder = {
+  order_id: string;
+  status: string;
+  cabinet_id: string;
+  ward_id: string;
+  medication_id: string;
+  connection_state: ConnectionStateValue | null;
+  last_valid_message_at: number | null;
+  // 1 if the ADC reported a matching dispense.
+  dispensed: 0 | 1;
+};
+
+// Orders whose time plus the window has passed and aren't settled yet. A
+// dispense matches if it names the order, or is for the same medication at
+// the same ADC within the window either side of the scheduled time. For an
+// order already marked missed, only dispenses that arrived since count
+// (such as ones an Offline ADC buffered).
+export async function selectDueDoseOrders(
+  now: number,
+  windowSeconds: number,
+): Promise<DueDoseOrder[]> {
+  return (await getDb()).all<DueDoseOrder[]>(
+    `SELECT o.order_id, o.status, o.cabinet_id, o.ward_id, o.medication_id,
+            s.connection_state, s.last_valid_message_at,
+            EXISTS (
+              SELECT 1 FROM event_records e
+              WHERE e.cabinet_id = o.cabinet_id
+                AND e.event_type IN ('DISPENSE', 'DISPENSE_COMPLETED')
+                AND (e.order_id = o.order_id
+                  OR (e.order_id IS NULL AND e.medication_id = o.medication_id
+                    AND e.occurred_at BETWEEN o.scheduled_at - $window
+                                          AND o.scheduled_at + $window))
+                AND (o.status <> 'MISSED' OR e.received_at >= o.updated_at)
+            ) AS dispensed
+     FROM dose_orders o
+     LEFT JOIN cabinet_status s ON s.cabinet_id = o.cabinet_id
+     WHERE o.status IN ('SCHEDULED', 'AWAITING_SYNC', 'MISSED')
+       AND o.scheduled_at + $window <= $now`,
+    { $now: now, $window: windowSeconds },
+  );
+}
+
+export async function setDoseOrderStatus(
+  db: Database,
+  orderId: string,
+  status: "AWAITING_SYNC" | "DISPENSED" | "MISSED",
+  now: number,
+): Promise<void> {
+  await db.run(
+    "UPDATE dose_orders SET status = ?, updated_at = ? WHERE order_id = ?",
+    status,
+    now,
+    orderId,
+  );
+}
+
+// Clears the MISSED_DOSE alarm of an order found dispensed after all.
+export async function clearMissedDoseAlarm(
+  db: Database,
+  orderId: string,
+  at: number,
+): Promise<void> {
+  await db.run(
+    `UPDATE alarms SET cleared_at = ?
+     WHERE type = 'MISSED_DOSE' AND order_id = ? AND cleared_at IS NULL`,
+    at,
+    orderId,
+  );
+}
+
+// =====================================================================
 // Alarms (HMS-FR-004)
 // =====================================================================
 

@@ -74,13 +74,13 @@ export const FUNCTIONS = {
   VIEW_DOSE_ORDERS: {
     label: "View dose orders and missed doses",
     roles: ["NURSE", "CHARGE_NURSE", "PHARMACIST"],
-    available: false,
+    available: true,
     source: "HMS-FR-009, US-HMS-08",
   },
   MANAGE_DOSE_ORDERS: {
     label: "Create, change and cancel dose orders",
     roles: ["PHARMACIST"],
-    available: false,
+    available: true,
     source: "HMS-FR-020",
   },
   VIEW_INVENTORY: {
