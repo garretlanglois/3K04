@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-11-02
+ * Last modified: 2026-11-03
  * Purpose: Every SQL statement the HMS runs. Opens the shared SQLite
  * connection, applies connection settings, creates all tables if they
  * don't already exist and runs queued transactions. Below that, one
@@ -423,6 +423,25 @@ async function createTables(db: Database): Promise<void> {
   }
 }
 
+// 21. Once an alarm is both acknowledged and cleared it leaves the active
+// list; log that as ALARM_CLOSED, whichever happened second (HMS-FR-012).
+async function createAlarmClosedTrigger(db: Database): Promise<void> {
+  await db.exec(`
+    CREATE TRIGGER IF NOT EXISTS alarms_closed
+    AFTER UPDATE OF acknowledged_at, cleared_at ON alarms
+    WHEN NEW.acknowledged_at IS NOT NULL AND NEW.cleared_at IS NOT NULL
+      AND (OLD.acknowledged_at IS NULL OR OLD.cleared_at IS NULL)
+    BEGIN
+      INSERT INTO user_action_logs
+        (user_id, cabinet_id, action, target_type, target_id, occurred_at,
+         outcome, details_json)
+      VALUES (NEW.acknowledged_by, NEW.cabinet_id, 'ALARM_CLOSED', 'ALARM',
+              NEW.alarm_id, MAX(NEW.acknowledged_at, NEW.cleared_at),
+              'SUCCESS', json_object('type', NEW.type));
+    END;
+  `);
+}
+
 // Next.js loads this module separately for startup code and for routes, and
 // reloads it on every edit in dev. Keeping the connection on globalThis
 // makes all of them share one.
@@ -498,6 +517,7 @@ async function initDb(): Promise<Database> {
     await db.exec("BEGIN IMMEDIATE;");
     try {
       await createTables(db);
+      await createAlarmClosedTrigger(db);
       await db.exec("COMMIT;");
     } catch (err) {
       // SQLite may have already rolled back; keep the original error.
@@ -661,6 +681,26 @@ export async function logDataError(
     receivedAt,
     JSON.stringify(details),
   );
+}
+
+// ADC messages rejected since the given time (HMS-FR-016): how many, and
+// the latest few.
+export async function selectRecentRejections(since: number): Promise<{
+  count: number;
+  latest: { occurred_at: number; details_json: string }[];
+}> {
+  const db = await getDb();
+  const where = "WHERE action = 'DATA_ERROR' AND occurred_at >= ?";
+  const { count } = (await db.get<{ count: number }>(
+    `SELECT COUNT(*) AS count FROM user_action_logs ${where}`,
+    since,
+  ))!;
+  const latest = await db.all<{ occurred_at: number; details_json: string }[]>(
+    `SELECT occurred_at, details_json FROM user_action_logs ${where}
+     ORDER BY log_id DESC LIMIT 3`,
+    since,
+  );
+  return { count, latest };
 }
 
 // =====================================================================
@@ -881,7 +921,7 @@ export async function selectCabinetOverview(): Promise<CabinetOverviewRow[]> {
       s.last_valid_message_at,
       (SELECT COUNT(*) FROM alarms a
        WHERE a.cabinet_id = c.cabinet_id
-         AND a.cleared_at IS NULL
+         AND (a.cleared_at IS NULL OR a.acknowledged_at IS NULL)
          AND a.superseded_by_alarm_id IS NULL) AS active_alarms,
       CASE
         WHEN NOT EXISTS (SELECT 1 FROM configuration_versions) THEN NULL
@@ -1017,14 +1057,19 @@ export async function insertWard(
 // or not at all.
 // =====================================================================
 
-export type CabinetRef = { cabinet_id: string; ward_id: string };
+export type CabinetRef = {
+  cabinet_id: string;
+  ward_id: string;
+  // The key its messages must carry (INT-NFR-001).
+  credential_ref: string;
+};
 
 export async function findActiveCabinet(
   db: Database,
   cabinetId: string,
 ): Promise<CabinetRef | undefined> {
   return db.get<CabinetRef>(
-    `SELECT cabinet_id, ward_id FROM cabinets
+    `SELECT cabinet_id, ward_id, credential_ref FROM cabinets
      WHERE cabinet_id = ? AND is_active = 1`,
     cabinetId,
   );
@@ -1418,6 +1463,464 @@ export async function clearConnectionAlarms(
 }
 
 // =====================================================================
+// ADC configuration (HMS-FR-014, HMS-FR-015) and the outbox of messages
+// that wait for an ADC's ACK (HMS-NFR-012)
+// =====================================================================
+
+export const CONFIG_TYPES = ["AUTHORIZED_USERS", "MEDICATIONS"] as const;
+export type ConfigType = (typeof CONFIG_TYPES)[number];
+
+// What each configuration holds now: active staff with their badge and
+// role (never passwords), and every medication's limits.
+export async function selectConfigPayloads(): Promise<
+  Record<ConfigType, object[]>
+> {
+  const db = await getDb();
+  return {
+    AUTHORIZED_USERS: await db.all(
+      `SELECT u.user_id, u.badge_id, r.name AS role
+       FROM users u JOIN roles r ON r.role_id = u.role_id
+       WHERE u.is_active = 1 ORDER BY u.user_id`,
+    ),
+    MEDICATIONS: await db.all(
+      `SELECT medication_id, name, par_min, max_dispense
+       FROM medications ORDER BY medication_id`,
+    ),
+  };
+}
+
+export type ConfigVersionRow = {
+  config_id: number;
+  config_type: ConfigType;
+  version: number;
+  payload_json: string;
+};
+
+// The latest version of each configuration type.
+export async function selectLatestConfigs(): Promise<ConfigVersionRow[]> {
+  return (await getDb()).all<ConfigVersionRow[]>(
+    `SELECT config_id, config_type, version, payload_json
+     FROM configuration_versions v
+     WHERE version = (SELECT MAX(version) FROM configuration_versions
+                      WHERE config_type = v.config_type)`,
+  );
+}
+
+export async function insertConfigVersion(
+  db: Database,
+  version: Omit<ConfigVersionRow, "config_id">,
+  createdBy: string,
+  now: number,
+): Promise<void> {
+  await db.run(
+    `INSERT INTO configuration_versions
+       (config_type, version, payload_json, created_by, created_at)
+     VALUES (?, ?, ?, ?, ?)`,
+    version.config_type,
+    version.version,
+    version.payload_json,
+    createdBy,
+    now,
+  );
+}
+
+// Queues a CONFIG_UPDATE for each active ADC that hasn't acknowledged the
+// latest version of a configuration and hasn't got one queued, replacing
+// any older unacknowledged one.
+export async function queueConfigUpdates(now: number): Promise<void> {
+  await withTransaction(async (db) => {
+    const missing = await db.all<(ConfigVersionRow & { cabinet_id: string })[]>(
+      `SELECT c.cabinet_id, v.config_id, v.config_type, v.version,
+              v.payload_json
+       FROM cabinets c
+       CROSS JOIN configuration_versions v
+       LEFT JOIN cabinet_config_state cs
+         ON cs.cabinet_id = c.cabinet_id AND cs.config_type = v.config_type
+       WHERE c.is_active = 1
+         AND v.version = (SELECT MAX(version) FROM configuration_versions
+                          WHERE config_type = v.config_type)
+         AND cs.acknowledged_config_id IS NOT v.config_id
+         AND NOT EXISTS (SELECT 1 FROM outbound_messages o
+                         WHERE o.cabinet_id = c.cabinet_id
+                           AND o.config_id = v.config_id
+                           AND o.status IN ('PENDING', 'SENT'))`,
+    );
+    for (const m of missing) {
+      await db.run(
+        `UPDATE outbound_messages
+         SET status = 'FAILED', last_error = 'Replaced by a newer version'
+         WHERE cabinet_id = ? AND status IN ('PENDING', 'SENT')
+           AND config_id IN (SELECT config_id FROM configuration_versions
+                             WHERE config_type = ?)`,
+        m.cabinet_id,
+        m.config_type,
+      );
+      await db.run(
+        `INSERT INTO outbound_messages
+           (message_id, cabinet_id, message_type, config_id, payload_json,
+            created_at)
+         VALUES ('CFG-' || lower(hex(randomblob(16))), ?, 'CONFIG_UPDATE', ?,
+                 ?, ?)`,
+        m.cabinet_id,
+        m.config_id,
+        JSON.stringify({
+          config_type: m.config_type,
+          version: m.version,
+          items: JSON.parse(m.payload_json),
+        }),
+        now,
+      );
+      await db.run(
+        `INSERT INTO cabinet_config_state
+           (cabinet_id, config_type, desired_config_id)
+         VALUES (?, ?, ?)
+         ON CONFLICT (cabinet_id, config_type) DO UPDATE SET
+           desired_config_id = excluded.desired_config_id`,
+        m.cabinet_id,
+        m.config_type,
+        m.config_id,
+      );
+    }
+  });
+}
+
+// Records the version an ADC says it holds (null if it isn't one the HMS
+// knows), so a newer one is queued if needed.
+export async function setCabinetConfigVersion(
+  cabinetId: string,
+  type: ConfigType,
+  version: number,
+  now: number,
+): Promise<void> {
+  await withTransaction((db) =>
+    db.run(
+      `INSERT INTO cabinet_config_state
+         (cabinet_id, config_type, desired_config_id, acknowledged_config_id,
+          acknowledged_at)
+       SELECT $cabinet, $type, latest.config_id, held.config_id,
+              CASE WHEN held.config_id IS NULL THEN NULL ELSE $now END
+       FROM (SELECT config_id FROM configuration_versions
+             WHERE config_type = $type ORDER BY version DESC LIMIT 1) latest
+       LEFT JOIN configuration_versions held
+         ON held.config_type = $type AND held.version = $version
+       WHERE true
+       ON CONFLICT (cabinet_id, config_type) DO UPDATE SET
+         acknowledged_config_id = excluded.acknowledged_config_id,
+         acknowledged_at = excluded.acknowledged_at`,
+      { $cabinet: cabinetId, $type: type, $version: version, $now: now },
+    ),
+  );
+}
+
+export type OutboundRow = {
+  message_id: string;
+  cabinet_id: string;
+  message_type: string;
+  payload_json: string;
+};
+
+// Unacknowledged messages to send: ones never sent or last sent before
+// sentBefore, or every one for the given cabinet.
+export async function selectDueOutbound(
+  sentBefore: number,
+  cabinetId?: string,
+): Promise<OutboundRow[]> {
+  return (await getDb()).all<OutboundRow[]>(
+    `SELECT message_id, cabinet_id, message_type, payload_json
+     FROM outbound_messages
+     WHERE status IN ('PENDING', 'SENT')
+       AND (cabinet_id = $cabinet
+         OR ($cabinet IS NULL
+           AND (last_sent_at IS NULL OR last_sent_at <= $before)))
+     ORDER BY created_at`,
+    { $before: sentBefore, $cabinet: cabinetId ?? null },
+  );
+}
+
+export async function markOutboundSent(
+  messageId: string,
+  now: number,
+): Promise<void> {
+  await (
+    await getDb()
+  ).run(
+    `UPDATE outbound_messages
+     SET status = 'SENT', last_sent_at = ?, attempt_count = attempt_count + 1
+     WHERE message_id = ? AND status IN ('PENDING', 'SENT')`,
+    now,
+    messageId,
+  );
+}
+
+// Records an ADC's ACK of one of the HMS's messages. For a CONFIG_UPDATE,
+// the ADC now holds that version (HMS-FR-014).
+export async function acknowledgeOutbound(
+  cabinetId: string,
+  messageId: string,
+  now: number,
+): Promise<void> {
+  await withTransaction(async (db) => {
+    const { changes } = await db.run(
+      `UPDATE outbound_messages SET status = 'ACKNOWLEDGED', acknowledged_at = ?
+       WHERE message_id = ? AND cabinet_id = ? AND status IN ('PENDING', 'SENT')`,
+      now,
+      messageId,
+      cabinetId,
+    );
+    if (!changes) return;
+    await db.run(
+      `UPDATE cabinet_config_state
+       SET acknowledged_config_id = o.config_id, acknowledged_at = ?
+       FROM outbound_messages o
+       WHERE o.message_id = ? AND cabinet_config_state.cabinet_id = o.cabinet_id
+         AND cabinet_config_state.config_type =
+           (SELECT config_type FROM configuration_versions
+            WHERE config_id = o.config_id)`,
+      now,
+      messageId,
+    );
+  });
+}
+
+// =====================================================================
+// Low stock (HMS-FR-010)
+// =====================================================================
+
+// Raises LOW_STOCK for each medication the cabinet holds at or below its
+// PAR_MIN (summed over drawers) that hasn't got one, and clears the alarm
+// for each that is back above it.
+export async function syncLowStockAlarms(
+  db: Database,
+  cabinetId: string,
+  at: number,
+): Promise<void> {
+  const stock = `
+    SELECT i.cabinet_id, c.ward_id, i.medication_id,
+           SUM(i.quantity) <= m.par_min AS low
+    FROM inventory i
+    JOIN medications m ON m.medication_id = i.medication_id
+    JOIN cabinets c ON c.cabinet_id = i.cabinet_id
+    WHERE i.cabinet_id = $cabinet
+    GROUP BY i.medication_id`;
+  const activeAlarm = `
+    SELECT 1 FROM alarms a WHERE a.type = 'LOW_STOCK' AND a.cleared_at IS NULL
+      AND a.cabinet_id = s.cabinet_id AND a.medication_id = s.medication_id`;
+  await db.run(
+    `INSERT INTO alarms
+       (alarm_id, cabinet_id, ward_id, medication_id, type, severity,
+        raised_at, received_at)
+     SELECT 'HMS-' || lower(hex(randomblob(16))), s.cabinet_id, s.ward_id,
+            s.medication_id, 'LOW_STOCK', 'WARNING', $at, $at
+     FROM (${stock}) s WHERE s.low AND NOT EXISTS (${activeAlarm})`,
+    { $cabinet: cabinetId, $at: at },
+  );
+  await db.run(
+    `UPDATE alarms SET cleared_at = $at
+     WHERE type = 'LOW_STOCK' AND cleared_at IS NULL AND cabinet_id = $cabinet
+       AND medication_id IN (SELECT medication_id FROM (${stock}) WHERE NOT low)`,
+    { $cabinet: cabinetId, $at: at },
+  );
+}
+
+export type RestockRow = {
+  cabinet_id: string;
+  ward_name: string;
+  medication: string;
+  quantity: number;
+  par_min: number;
+  connection_state: ConnectionStateValue | null;
+  last_valid_message_at: number | null;
+};
+
+// Each medication with an uncleared LOW_STOCK alarm, with its count.
+export async function selectRestockList(): Promise<RestockRow[]> {
+  return (await getDb()).all<RestockRow[]>(
+    `SELECT a.cabinet_id, w.name AS ward_name, m.name AS medication,
+            (SELECT COALESCE(SUM(i.quantity), 0) FROM inventory i
+             WHERE i.cabinet_id = a.cabinet_id
+               AND i.medication_id = a.medication_id) AS quantity,
+            m.par_min, s.connection_state, s.last_valid_message_at
+     FROM alarms a
+     JOIN wards w ON w.ward_id = a.ward_id
+     JOIN medications m ON m.medication_id = a.medication_id
+     JOIN cabinets c ON c.cabinet_id = a.cabinet_id AND c.is_active = 1
+     LEFT JOIN cabinet_status s ON s.cabinet_id = a.cabinet_id
+     WHERE a.type = 'LOW_STOCK' AND a.cleared_at IS NULL
+     ORDER BY a.cabinet_id, m.name`,
+  );
+}
+
+// =====================================================================
+// Dose orders (HMS-FR-020) and missed doses (HMS-FR-009). Orders hold no
+// patient information (HMS-NFR-009).
+// =====================================================================
+
+export type DoseOrderRow = {
+  order_id: string;
+  medication_id: string;
+  medication: string;
+  quantity: number;
+  scheduled_at: number;
+  ward_id: string;
+  cabinet_id: string;
+  status: string;
+};
+
+// The latest 200 orders, newest scheduled time first.
+export async function selectDoseOrders(): Promise<DoseOrderRow[]> {
+  return (await getDb()).all<DoseOrderRow[]>(
+    `SELECT o.order_id, o.medication_id, m.name AS medication, o.quantity,
+            o.scheduled_at, o.ward_id, o.cabinet_id, o.status
+     FROM dose_orders o JOIN medications m ON m.medication_id = o.medication_id
+     ORDER BY o.scheduled_at DESC LIMIT 200`,
+  );
+}
+
+// The active cabinets and the medications an order can be for.
+export async function selectDoseOrderOptions(): Promise<{
+  cabinets: string[];
+  medications: { medication_id: string; name: string }[];
+}> {
+  const db = await getDb();
+  const cabinets = await db.all<{ cabinet_id: string }[]>(
+    "SELECT cabinet_id FROM cabinets WHERE is_active = 1 ORDER BY cabinet_id",
+  );
+  return {
+    cabinets: cabinets.map((c) => c.cabinet_id),
+    medications: await db.all(
+      "SELECT medication_id, name FROM medications ORDER BY name",
+    ),
+  };
+}
+
+// Adds an order on the cabinet's ward. Returns false if the cabinet isn't
+// an active one.
+export async function insertDoseOrder(
+  db: Database,
+  order: {
+    orderId: string;
+    medicationId: string;
+    quantity: number;
+    scheduledAt: number;
+    cabinetId: string;
+    createdBy: string;
+    now: number;
+  },
+): Promise<boolean> {
+  const { changes } = await db.run(
+    `INSERT INTO dose_orders
+       (order_id, medication_id, quantity, scheduled_at, ward_id, cabinet_id,
+        created_by, created_at, updated_at)
+     SELECT ?, ?, ?, ?, ward_id, cabinet_id, ?, ?, ?
+     FROM cabinets WHERE cabinet_id = ? AND is_active = 1`,
+    order.orderId,
+    order.medicationId,
+    order.quantity,
+    order.scheduledAt,
+    order.createdBy,
+    order.now,
+    order.now,
+    order.cabinetId,
+  );
+  return Boolean(changes);
+}
+
+// Moves a scheduled order to a new time, or cancels it (scheduledAt null).
+// Returns false if there's no such order still waiting to be dispensed.
+export async function changeDoseOrderRow(
+  db: Database,
+  orderId: string,
+  scheduledAt: number | null,
+  now: number,
+): Promise<boolean> {
+  const { changes } = await db.run(
+    `UPDATE dose_orders SET
+       scheduled_at = COALESCE(?, scheduled_at),
+       status = CASE WHEN ? IS NULL THEN 'CANCELLED' ELSE 'SCHEDULED' END,
+       cancelled_at = CASE WHEN ? IS NULL THEN ? END,
+       updated_at = ?
+     WHERE order_id = ? AND status IN ('SCHEDULED', 'AWAITING_SYNC')`,
+    scheduledAt,
+    scheduledAt,
+    scheduledAt,
+    now,
+    now,
+    orderId,
+  );
+  return Boolean(changes);
+}
+
+export type DueDoseOrder = {
+  order_id: string;
+  status: string;
+  cabinet_id: string;
+  ward_id: string;
+  medication_id: string;
+  connection_state: ConnectionStateValue | null;
+  last_valid_message_at: number | null;
+  // 1 if the ADC reported a matching dispense.
+  dispensed: 0 | 1;
+};
+
+// Orders whose time plus the window has passed and aren't settled yet. A
+// dispense matches if it names the order, or is for the same medication at
+// the same ADC within the window either side of the scheduled time. For an
+// order already marked missed, only dispenses that arrived since count
+// (such as ones an Offline ADC buffered).
+export async function selectDueDoseOrders(
+  now: number,
+  windowSeconds: number,
+): Promise<DueDoseOrder[]> {
+  return (await getDb()).all<DueDoseOrder[]>(
+    `SELECT o.order_id, o.status, o.cabinet_id, o.ward_id, o.medication_id,
+            s.connection_state, s.last_valid_message_at,
+            EXISTS (
+              SELECT 1 FROM event_records e
+              WHERE e.cabinet_id = o.cabinet_id
+                AND e.event_type IN ('DISPENSE', 'DISPENSE_COMPLETED')
+                AND (e.order_id = o.order_id
+                  OR (e.order_id IS NULL AND e.medication_id = o.medication_id
+                    AND e.occurred_at BETWEEN o.scheduled_at - $window
+                                          AND o.scheduled_at + $window))
+                AND (o.status <> 'MISSED' OR e.received_at >= o.updated_at)
+            ) AS dispensed
+     FROM dose_orders o
+     LEFT JOIN cabinet_status s ON s.cabinet_id = o.cabinet_id
+     WHERE o.status IN ('SCHEDULED', 'AWAITING_SYNC', 'MISSED')
+       AND o.scheduled_at + $window <= $now`,
+    { $now: now, $window: windowSeconds },
+  );
+}
+
+export async function setDoseOrderStatus(
+  db: Database,
+  orderId: string,
+  status: "AWAITING_SYNC" | "DISPENSED" | "MISSED",
+  now: number,
+): Promise<void> {
+  await db.run(
+    "UPDATE dose_orders SET status = ?, updated_at = ? WHERE order_id = ?",
+    status,
+    now,
+    orderId,
+  );
+}
+
+// Clears the MISSED_DOSE alarm of an order found dispensed after all.
+export async function clearMissedDoseAlarm(
+  db: Database,
+  orderId: string,
+  at: number,
+): Promise<void> {
+  await db.run(
+    `UPDATE alarms SET cleared_at = ?
+     WHERE type = 'MISSED_DOSE' AND order_id = ? AND cleared_at IS NULL`,
+    at,
+    orderId,
+  );
+}
+
+// =====================================================================
 // Alarms (HMS-FR-004)
 // =====================================================================
 
@@ -1432,14 +1935,16 @@ export type ActiveAlarmRow = {
   raised_at: number;
   acknowledged_by: string | null;
   acknowledged_at: number | null;
+  cleared_at: number | null;
   escalated_at: number | null;
   connection_state: ConnectionStateValue | null;
   last_valid_message_at: number | null;
   mode: string | null;
 };
 
-// Alarms that haven't cleared or been replaced, from active cabinets (or
-// ward-wide), most severe first and then newest first.
+// Alarms that aren't both cleared and acknowledged (HMS-FR-012) and
+// haven't been replaced, from active cabinets (or ward-wide), most severe
+// first and then newest first.
 export async function selectActiveAlarms(): Promise<ActiveAlarmRow[]> {
   return (await getDb()).all<ActiveAlarmRow[]>(`
     SELECT
@@ -1453,6 +1958,7 @@ export async function selectActiveAlarms(): Promise<ActiveAlarmRow[]> {
       a.raised_at,
       COALESCE(u.username, a.acknowledged_by) AS acknowledged_by,
       a.acknowledged_at,
+      a.cleared_at,
       a.escalated_at,
       s.connection_state,
       s.last_valid_message_at,
@@ -1463,7 +1969,7 @@ export async function selectActiveAlarms(): Promise<ActiveAlarmRow[]> {
     LEFT JOIN users u ON u.user_id = a.acknowledged_by
     LEFT JOIN cabinets c ON c.cabinet_id = a.cabinet_id
     LEFT JOIN cabinet_status s ON s.cabinet_id = a.cabinet_id
-    WHERE a.cleared_at IS NULL
+    WHERE (a.cleared_at IS NULL OR a.acknowledged_at IS NULL)
       AND a.superseded_by_alarm_id IS NULL
       -- Retired cabinets leave every list (HMS-FR-017).
       AND (a.cabinet_id IS NULL OR c.is_active = 1)
@@ -1475,6 +1981,42 @@ export async function selectActiveAlarms(): Promise<ActiveAlarmRow[]> {
       END,
       a.raised_at DESC,
       a.alarm_id`);
+}
+
+// Records who acknowledged an alarm and when. Returns false if it doesn't
+// exist or was already acknowledged.
+export async function acknowledgeAlarmRow(
+  db: Database,
+  alarmId: string,
+  userId: string,
+  at: number,
+): Promise<boolean> {
+  const { changes } = await db.run(
+    `UPDATE alarms SET acknowledged_by = ?, acknowledged_at = ?
+     WHERE alarm_id = ? AND acknowledged_at IS NULL`,
+    userId,
+    at,
+    alarmId,
+  );
+  return Boolean(changes);
+}
+
+// Marks critical alarms raised before the cutoff and still not
+// acknowledged as escalated (HMS-FR-013).
+export async function escalateAlarmRows(
+  raisedBefore: number,
+  at: number,
+): Promise<void> {
+  await (
+    await getDb()
+  ).run(
+    `UPDATE alarms SET escalated_at = ?
+     WHERE severity = 'CRITICAL' AND acknowledged_at IS NULL
+       AND escalated_at IS NULL AND superseded_by_alarm_id IS NULL
+       AND raised_at <= ?`,
+    at,
+    raisedBefore,
+  );
 }
 
 // =====================================================================

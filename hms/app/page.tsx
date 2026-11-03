@@ -3,26 +3,32 @@
  * Last modified: 2026-11-03
  * Purpose: Dashboard home page. Shows each registered ADC's status from the
  * database (HMS-FR-011), the HMS's connections to the ZeroMQ proxy and the
- * SQLite database, and the active alarms (HMS-FR-004). Refreshes every
- * few seconds.
+ * SQLite database, and the active alarms (HMS-FR-004), which staff can
+ * acknowledge (HMS-FR-012). Refreshes every second.
  */
 
 import { connection } from "next/server";
 import { Suspense } from "react";
+import {
+  AlarmCards,
+  CONNECTION_LABELS,
+  formatClock,
+  timeSince,
+} from "@/components/AlarmList";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { DASHBOARD_REFRESH_MS } from "@/conf/constants";
+import { roleCan } from "@/conf/roles";
 import {
   getCabinetOverview,
   type CabinetOverview,
-  type ConnectionState,
 } from "@/lib/dashboard/cabinets";
 import { requireUser } from "@/lib/accounts/session";
-import { checkDatabase, getProxyStatus } from "@/lib/dashboard/systemStatus";
+import { getRestockList } from "@/lib/dashboard/inventory";
 import {
-  getActiveAlarms,
-  type ActiveAlarm,
-  type Severity,
-} from "@/lib/dashboard/alarms";
+  checkDatabase,
+  getProxyStatus,
+  getRecentRejections,
+} from "@/lib/dashboard/systemStatus";
 
 export default function DashboardPage() {
   return (
@@ -33,6 +39,9 @@ export default function DashboardPage() {
           <h1>ADCs</h1>
           <Suspense fallback={<p>Loading ADCs…</p>}>
             <AdcCards />
+          </Suspense>
+          <Suspense fallback={null}>
+            <RestockList />
           </Suspense>
         </div>
         <div className="p-5">
@@ -64,7 +73,7 @@ async function AdcCards() {
   } catch (err) {
     console.error("[dashboard] could not load ADCs:", err);
     return (
-      <p role="alert" className="font-semibold text-red-600">
+      <p role="alert" className="font-semibold text-red-700">
         The ADC list could not be loaded from the HMS database.
       </p>
     );
@@ -78,7 +87,7 @@ async function AdcCards() {
   return (
     <div className="flex flex-col gap-4">
       {available.length === 0 && (
-        <p role="alert" className="font-semibold text-red-600">
+        <p role="alert" className="font-semibold text-red-700">
           No ADCs are connected.
           {cabinets.length === 0 && " No ADCs are registered yet."}
         </p>
@@ -107,11 +116,31 @@ async function AdcCards() {
   );
 }
 
-const CONNECTION_LABELS: Record<ConnectionState, string> = {
-  ONLINE: "Online",
-  OFFLINE: "Offline",
-  DATA_ERROR: "Data error",
-};
+// ADCs that need restocking (HMS-FR-010), for pharmacy staff only.
+async function RestockList() {
+  await connection();
+  const user = await requireUser();
+  if (!roleCan(user.role, "VIEW_INVENTORY")) return null;
+  const items = await getRestockList(user);
+  return (
+    <section aria-label="Needs restocking" className="mt-6">
+      <h2 className="mb-2 text-sm font-semibold">Needs restocking</h2>
+      {items.length === 0 ? (
+        <p className="text-sm">Every ADC is above its minimum stock.</p>
+      ) : (
+        <ul className="list-disc pl-5 text-sm">
+          {items.map((item) => (
+            <li key={`${item.cabinetId}-${item.medication}`}>
+              {item.cabinetId} ({item.wardName}): {item.medication},{" "}
+              {item.quantity} left (minimum {item.parMin})
+              {item.stale && " · stale, the ADC is not reporting"}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
 
 function AdcCard({ cabinet, now }: { cabinet: CabinetOverview; now: number }) {
   const online = cabinet.connection === "ONLINE";
@@ -132,7 +161,7 @@ function AdcCard({ cabinet, now }: { cabinet: CabinetOverview; now: number }) {
       <p className="text-xs">{cabinet.wardName}</p>
       <p
         className={`mt-2 text-2xl font-semibold ${
-          online ? "" : "text-red-600"
+          online ? "" : "text-red-700"
         }`}
       >
         {CONNECTION_LABELS[cabinet.connection]}
@@ -167,15 +196,6 @@ function AdcCard({ cabinet, now }: { cabinet: CabinetOverview; now: number }) {
   );
 }
 
-function timeSince(time: number | null, now: number): string {
-  if (time === null) return "Never";
-  const seconds = Math.max(0, now - time);
-  if (seconds < 60) return `${seconds} s ago`;
-  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)} h ago`;
-  return `${Math.floor(seconds / 86400)} days ago`;
-}
-
 async function SystemStatusCards() {
   // Check on each request, not once at build time.
   await connection();
@@ -183,6 +203,7 @@ async function SystemStatusCards() {
   await requireUser();
   const proxy = getProxyStatus();
   const database = await checkDatabase();
+  const rejected = await getRecentRejections();
 
   return (
     <div className="flex flex-col gap-4">
@@ -212,6 +233,26 @@ async function SystemStatusCards() {
             : ["Error", database.error],
         ]}
       />
+      {rejected.count > 0 && (
+        // Messages the HMS couldn't accept are not stored (HMS-FR-016).
+        <div
+          role="alert"
+          className="w-80 border-2 border-black bg-amber-100 p-4 text-sm text-black"
+        >
+          <p className="font-semibold">
+            {rejected.count} ADC message
+            {rejected.count === 1 ? " was" : "s were"} rejected in the last hour
+            and not stored.
+          </p>
+          <ul className="mt-2 list-disc pl-5">
+            {rejected.latest.map((r, i) => (
+              <li key={i}>
+                {formatClock(r.at)}, {r.cabinetId}: {r.reason}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }
@@ -236,7 +277,7 @@ function StatusCard({
       <h2 className="font-semibold">{title}</h2>
       <p
         role={ok ? undefined : "alert"}
-        className={`mt-2 text-2xl font-semibold ${ok ? "" : "text-red-600"}`}
+        className={`mt-2 text-2xl font-semibold ${ok ? "" : "text-red-700"}`}
       >
         {label}
       </p>
@@ -250,114 +291,4 @@ function StatusCard({
       </dl>
     </div>
   );
-}
-
-function formatClock(seconds: number): string {
-  return new Date(seconds * 1000).toLocaleTimeString();
-}
-
-async function AlarmCards() {
-  // Read the database on each request, not once at build time.
-  await connection();
-  // Only signed-in users see HMS data.
-  await requireUser();
-
-  let active: { now: number; alarms: ActiveAlarm[] };
-  try {
-    active = await getActiveAlarms();
-  } catch (err) {
-    console.error("[dashboard] could not load alarms:", err);
-    return (
-      <p role="alert" className="w-80 font-semibold text-red-600">
-        The alarms could not be loaded from the HMS database.
-      </p>
-    );
-  }
-
-  const { now, alarms } = active;
-  if (alarms.length === 0) {
-    return <p className="w-80">No active alarms.</p>;
-  }
-  return (
-    <div className="flex flex-col gap-4">
-      {alarms.map((alarm) => (
-        <AlarmCard key={alarm.alarmId} alarm={alarm} now={now} />
-      ))}
-    </div>
-  );
-}
-
-const SEVERITY_STYLES: Record<Severity, string> = {
-  CRITICAL: "bg-red-100",
-  WARNING: "bg-amber-100",
-  INFO: "bg-white",
-};
-
-function AlarmCard({ alarm, now }: { alarm: ActiveAlarm; now: number }) {
-  return (
-    <div
-      // Only unacknowledged critical alarms interrupt screen readers.
-      role={
-        alarm.severity === "CRITICAL" && !alarm.acknowledgedAt
-          ? "alert"
-          : undefined
-      }
-      className={`w-80 border-2 border-black p-4 text-black shadow-lg ${
-        SEVERITY_STYLES[alarm.severity]
-      }`}
-    >
-      <p
-        className={`text-xs font-semibold tracking-widest ${
-          alarm.severity === "CRITICAL" ? "text-red-600" : ""
-        }`}
-      >
-        {alarm.severity}
-      </p>
-      <h2 className="font-semibold">{formatAlarmType(alarm.type)}</h2>
-      <p className="text-xs">
-        {alarm.cabinetId ? `${alarm.cabinetId} · ` : ""}
-        {alarm.wardName}
-      </p>
-      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-2 text-xs">
-        <dt>Raised</dt>
-        <dd>
-          {formatClock(alarm.raisedAt)} ({timeSince(alarm.raisedAt, now)})
-        </dd>
-        {alarm.adcState && (
-          <>
-            <dt>ADC state</dt>
-            <dd>
-              {CONNECTION_LABELS[alarm.adcState.connection]}
-              {alarm.adcState.mode && ` · ${alarm.adcState.mode} mode`}
-            </dd>
-          </>
-        )}
-        {alarm.medicationName && (
-          <>
-            <dt>Medication</dt>
-            <dd>{alarm.medicationName}</dd>
-          </>
-        )}
-        {alarm.orderId && (
-          <>
-            <dt>Dose order</dt>
-            <dd>{alarm.orderId}</dd>
-          </>
-        )}
-        <dt>Status</dt>
-        <dd>
-          {alarm.acknowledgedAt
-            ? `Acknowledged by ${alarm.acknowledgedBy}`
-            : "Not acknowledged"}
-          {alarm.escalatedAt ? " · Escalated" : ""}
-        </dd>
-      </dl>
-    </div>
-  );
-}
-
-// "LOW_STOCK" -> "Low stock"
-function formatAlarmType(type: string): string {
-  const words = type.toLowerCase().replaceAll("_", " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
 }

@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-11-02
+ * Last modified: 2026-11-03
  * Purpose: Fixed system constants from the SRS. Unlike config.ts, nothing
  * here comes from the environment, so browser code can import it too.
  */
@@ -23,12 +23,45 @@ export const HISTORY_MAX_RECORDS = 5000;
 // T_HB (HMS-FR-006): time between ADC heartbeats, in seconds.
 export const T_HB_SECONDS = 10;
 
+// T_TELEM (HMS-NFR-002): time between ADC STATUS messages, in seconds.
+export const T_TELEM_SECONDS = 10;
+
+// T_INGEST (HMS-NFR-005): longest from an ADC creating a log entry until
+// the HMS stores it, while connected, in seconds.
+export const T_INGEST_SECONDS = 30;
+
+// T_SYNC (HMS-FR-007): the lowest rate the HMS must accept buffered
+// messages at after a reconnection, in messages per minute.
+export const T_SYNC_PER_MINUTE = 1000;
+
+// T_CLOCK: the largest allowed difference between an ADC's clock and the
+// HMS's, in seconds. Messages more than a minute ahead are refused
+// (HMS-FR-016, MAX_CLOCK_AHEAD_SECONDS in lib/adc/adcProtocol.ts).
+export const T_CLOCK_SECONDS = 5;
+
+// PAR_MIN (HMS-FR-010): the default minimum stock for a medication. Each
+// medication can set its own (medications.par_min), as can MAX_DISPENSE
+// (medications.max_dispense).
+export const PAR_MIN_DEFAULT = 5;
+
 // N_MISS (HMS-FR-006): heartbeats an ADC can miss before it is Offline.
 export const N_MISS = 3;
 
 // T_ALARM (HMS-FR-004): longest from receiving an alarm until the
 // dashboard shows it, in ms.
 export const T_ALARM_MS = 10_000;
+
+// T_DOSE_WINDOW (HMS-FR-009): how long after its scheduled time a dose can
+// be dispensed before it counts as missed, in seconds.
+export const T_DOSE_WINDOW_SECONDS = 30 * 60;
+
+// T_ESCALATE (HMS-FR-013): how long a critical alarm can go unacknowledged
+// before it is escalated to charge nurses, in seconds.
+export const T_ESCALATE_SECONDS = 60;
+
+// T_ACK (INT-FR-002, HMS-NFR-012): how long to wait for an ACK before a
+// message is resent, in seconds.
+export const T_ACK_SECONDS = 10;
 
 // T_RETRY (HMS-FR-007): how often the HMS tries to reach an Offline ADC,
 // in seconds.

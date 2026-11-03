@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-11-02
+ * Last modified: 2026-11-03
  * Purpose: Searches stored ADC events and HMS action records for the
  * Reports & History page (HMS-FR-005, US-HMS-04). The queries run on the
  * read-only connection in db.ts, and a search that runs past T_HISTORY is
@@ -9,8 +9,10 @@
 
 import { HISTORY_MAX_RECORDS, T_HISTORY_MS } from "../../conf/constants";
 import {
+  logAction,
   selectHistory,
   selectHistoryFilterOptions,
+  withTransaction,
   type HistoryRow,
 } from "../db";
 import type { HistoryFilters } from "./historyFilters";
@@ -53,11 +55,28 @@ export type HistoryFilterOptions = {
 };
 
 // Finds the records matching the filters, sorted by cabinet and then by
-// time. HMS actions with no cabinet come last.
+// time. HMS actions with no cabinet come last. A search made for a user
+// is logged as HISTORY_QUERY (HMS-FR-019).
 export async function searchHistory(
   filters: HistoryFilters,
-  { timeoutMs = T_HISTORY_MS }: { timeoutMs?: number } = {},
+  {
+    timeoutMs = T_HISTORY_MS,
+    requestedBy,
+  }: { timeoutMs?: number; requestedBy?: string } = {},
 ): Promise<HistoryResult> {
+  if (requestedBy) {
+    await withTransaction((db) =>
+      logAction(db, {
+        userId: requestedBy,
+        cabinetId: filters.cabinetId,
+        action: "HISTORY_QUERY",
+        targetType: "HISTORY",
+        outcome: "SUCCESS",
+        details: filters,
+        now: Math.floor(Date.now() / 1000),
+      }),
+    );
+  }
   // One extra row shows whether there were more than the limit.
   const rows = await selectHistory(filters, HISTORY_MAX_RECORDS + 1, timeoutMs);
   return {

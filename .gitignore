@@ -26,6 +26,8 @@ hms.db-shm
 demo.db
 demo.db-wal
 demo.db-shm
+# Uptime monitor log (npm run uptime)
+uptime.csv
 
 # misc
 .DS_Store

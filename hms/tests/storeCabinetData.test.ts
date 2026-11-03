@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-10-31
+ * Last modified: 2026-11-03
  * GitHub issue: #7 [HMS-FR-003] Store Cabinet Data
  *   https://github.com/garretlanglois/3K04/issues/7
  * Purpose: Verifies HMS-FR-003. A fake ADC sends sample STATUS, HEARTBEAT,
@@ -172,19 +172,22 @@ function header(type: string, occurredAt: number) {
     message_id: nextId(type),
     message_type: type,
     protocol_version: 1,
+    credential: "test-key",
     cabinet_id: CABINET_ID,
     occurred_at: occurredAt,
   };
 }
 
-function expectAck(reply: Reply, messageId: string): void {
+function expectAck(reply: Reply, messageId: string, extra: object = {}): void {
   expect(reply).toEqual({
     message_id: expect.any(String),
     message_type: "ACK",
-    protocol_version: 1,
+    protocol_version: 2,
+    // The HMS signs its messages too (INT-NFR-001).
+    credential: expect.any(String),
     cabinet_id: CABINET_ID,
     occurred_at: expect.any(Number),
-    payload: { reply_to: messageId },
+    payload: { reply_to: messageId, ...extra },
   });
 }
 
@@ -441,7 +444,10 @@ describe("HMS-FR-003: ADC data sent through ZeroMQ is stored accurately", () => 
     };
     const batch = { ...header("SYNC_BATCH", sentAfter), payload: batchPayload };
 
-    expectAck(await sendAndReceive(batch), batch.message_id);
+    // The ACK names the batch (HMS-FR-015).
+    expectAck(await sendAndReceive(batch), batch.message_id, {
+      batch_id: "BATCH-1",
+    });
 
     // The batch row keeps the IDs; each buffered message has its own row.
     await expectReceivedMessage(

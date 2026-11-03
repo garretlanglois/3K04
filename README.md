@@ -38,7 +38,9 @@ usernames and passwords on the login page. They are off in production builds.
 Set `HMS_DEMO_ACCOUNTS=false` to turn them off, or `true` to force them on.
 
 Sessions lock after 5 minutes without keyboard or mouse input. ADCs
-connect to the proxy at `tcp://localhost:5555`. Ctrl+C stops both, and each
+connect to the proxy at `tcp://localhost:5555`, encrypted with CurveZMQ, and
+sign each message with the key the HMS gives them when they are registered.
+The message format is in [hms/docs/adc-protocol.md](hms/docs/adc-protocol.md). Ctrl+C stops both, and each
 line of output is labelled `[proxy]` or `[next]`.
 
 To run only one of them:
@@ -72,7 +74,9 @@ This works the same on Windows, macOS and Linux. It:
    shows an ADC as Online if it sent a message in the last 30 seconds.
 
 Open [http://localhost:3000](http://localhost:3000) and sign in with a demo
-account listed on the login page. Each line of output is labelled `[proxy]`,
+account listed on the login page. Unacknowledged critical alarms beep (after
+your first click or key press, as browsers require); sign in as a nurse or
+charge nurse and press **Acknowledge** on each to silence them. Each line of output is labelled `[proxy]`,
 `[next]` or `[adcs]`, and Ctrl+C stops everything.
 
 To keep the current `demo.db` instead of rebuilding it:
@@ -99,3 +103,12 @@ to git.
 ## Tests
 
 Run the tests with `npm test`.
+
+With the HMS and proxy running, two longer checks (from the `hms` folder):
+
+- `npm run load-test` runs 10 simulated ADCs for an hour (HMS-NFR-002) and
+  reports lost messages and the 95th-percentile ACK time (INT-NFR-003). Add
+  `-- --minutes 5` for a shorter run.
+- `npm run uptime` checks the HMS every 10 seconds and logs to `uptime.csv`,
+  printing the uptime so far (HMS-NFR-001). List scheduled maintenance
+  windows as `start,end` lines in `maintenance.csv` to leave them out.

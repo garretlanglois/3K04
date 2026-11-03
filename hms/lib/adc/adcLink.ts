@@ -4,11 +4,15 @@
  * Purpose: The HMS side of the ZeroMQ link to the ADCs. Connects a DEALER
  * socket to the proxy (zmq/proxy.mts), stores each ADC message through
  * adcIngest.ts, and replies with an ACK or NACK addressed to that ADC.
+ * Also sends the outbox: messages such as CONFIG_UPDATE that are resent
+ * every T_ACK until the ADC acknowledges them (HMS-NFR-012).
  */
 
 import { randomUUID } from "node:crypto";
 import { Dealer } from "zeromq";
 import { config } from "../../conf/config";
+import { T_ACK_SECONDS } from "../../conf/constants";
+import { markOutboundSent, selectDueOutbound } from "../db";
 import { ingestAdcMessage } from "./adcIngest";
 import {
   ACKNOWLEDGED_MESSAGE_TYPES,
@@ -16,6 +20,7 @@ import {
   nowSeconds,
 } from "./adcProtocol";
 import { setProxyStatus } from "../dashboard/systemStatus";
+import { answerConfigRequest, confirmDelivery } from "./configSync";
 
 type AdcLink = {
   socket: Dealer;
@@ -41,9 +46,15 @@ export function startAdcLink(): void {
 
   // Track the proxy connection for the dashboard. ZeroMQ reconnects on its
   // own, so these fire again whenever the proxy goes down or comes back.
+  // Read with the async iterator rather than events.on(), which shares one
+  // lazily created emitter per process and fails in some test setups.
   setProxyStatus("DISCONNECTED");
-  socket.events.on("connect", () => setProxyStatus("CONNECTED"));
-  socket.events.on("disconnect", () => setProxyStatus("DISCONNECTED"));
+  void (async () => {
+    for await (const event of socket.events) {
+      if (event.type === "connect") setProxyStatus("CONNECTED");
+      if (event.type === "disconnect") setProxyStatus("DISCONNECTED");
+    }
+  })().catch(() => {});
 
   socket.connect(config.zmqProxyEndpoint);
 
@@ -105,18 +116,26 @@ async function handleFrames(frames: Buffer[]): Promise<void> {
   }
 
   const cabinetId = frames[0].toString();
-  const result = await ingestAdcMessage(cabinetId, frames[1].toString());
+  const raw = frames[1].toString();
+  const result = await ingestAdcMessage(cabinetId, raw);
+  // Replies about a SYNC_BATCH name the batch (HMS-FR-015).
+  const batchId = readBatchId(raw);
 
   switch (result.kind) {
     case "stored":
     case "duplicate": {
       const { message } = result;
       if (ACKNOWLEDGED_MESSAGE_TYPES.includes(message.message_type)) {
-        await sendMessage(cabinetId, "ACK", { reply_to: message.message_id });
+        await sendMessage(cabinetId, "ACK", {
+          reply_to: message.message_id,
+          ...batchId,
+        });
       }
-      // Back from Offline: ask for its current status (HMS-FR-007).
+      // Back from Offline: ask for its current status and send what it
+      // missed, such as a new configuration (HMS-FR-007, HMS-FR-014).
       if (result.reconnected) {
         await sendMessage(cabinetId, "STATUS_REQUEST", {});
+        await sendQueued(nowSeconds(), cabinetId);
       }
       return;
     }
@@ -125,13 +144,43 @@ async function handleFrames(frames: Buffer[]): Promise<void> {
         `[adc-link] rejected message from ${cabinetId}: ${result.code} ${result.error}`,
       );
       await sendMessage(cabinetId, "NACK", {
+        ...batchId,
         reply_to: result.messageId,
         error_code: result.code,
         error: result.error,
       });
       return;
     case "ignored":
+      if (result.messageType === "ACK") await confirmDelivery(cabinetId, raw);
+      if (result.messageType === "CONFIG_REQUEST") {
+        const answer = await answerConfigRequest(cabinetId, raw);
+        if (answer) await sendMessage(cabinetId, answer.type, answer.payload);
+        else await sendQueued(nowSeconds(), cabinetId);
+      }
       return;
+  }
+}
+
+// Sends each outbox message that hasn't been acknowledged, if it was never
+// sent or was last sent at least T_ACK ago; or all of one cabinet's.
+export async function sendQueued(
+  now: number = nowSeconds(),
+  cabinetId?: string,
+): Promise<void> {
+  for (const m of await selectDueOutbound(now - T_ACK_SECONDS, cabinetId)) {
+    const payload = JSON.parse(m.payload_json);
+    await sendMessage(m.cabinet_id, m.message_type, payload, m.message_id)
+      .then(() => markOutboundSent(m.message_id, now))
+      .catch(() => {});
+  }
+}
+
+function readBatchId(raw: string): { batch_id?: string } {
+  try {
+    const batchId = JSON.parse(raw)?.payload?.batch_id;
+    return typeof batchId === "string" ? { batch_id: batchId } : {};
+  } catch {
+    return {};
   }
 }
 
@@ -141,9 +190,11 @@ export function sendMessage(
   cabinetId: string,
   messageType: string,
   payload: object,
+  messageId: string = randomUUID(),
 ): Promise<void> {
   return sendToAdc(cabinetId, {
-    message_id: randomUUID(),
+    message_id: messageId,
+    credential: config.hmsCredential,
     message_type: messageType,
     protocol_version: PROTOCOL_VERSION,
     cabinet_id: cabinetId,

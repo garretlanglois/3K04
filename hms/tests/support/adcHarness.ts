@@ -8,11 +8,12 @@
  * its database file and proxy address when first imported.
  */
 
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Database } from "sqlite";
-import { Dealer, Proxy, Router } from "zeromq";
+import { curveKeyPair, Dealer, Proxy, Router } from "zeromq";
+import keys from "../../zmq/curve-keys.json";
 
 export type Harness = Awaited<ReturnType<typeof startHarness>>;
 
@@ -28,7 +29,11 @@ export type HmsMessage = {
 
 export async function startHarness(name: string) {
   const tempDir = mkdtempSync(path.join(tmpdir(), `hms-${name}-`));
-  const router = new Router();
+  // Encrypted towards the ADCs, as in zmq/proxy.mts (INT-NFR-002).
+  const router = new Router({
+    curveServer: true,
+    curveSecretKey: keys.serverSecretKey,
+  });
   router.handover = true;
   const proxy = new Proxy(router, new Dealer());
   await proxy.frontEnd.bind("tcp://127.0.0.1:*");
@@ -38,6 +43,16 @@ export async function startHarness(name: string) {
   process.env.DB_FILE = path.join(tempDir, "hms-test.db");
   process.env.ZMQ_PROXY_ENDPOINT = proxy.backEnd.lastEndpoint!;
   const dbModule = await import("../../lib/db");
+  const db = await dbModule.getDb();
+  // If an HMS module was imported before this ran, the HMS would be using
+  // the real database and proxy. Refuse rather than touch them.
+  const [{ file }] = await db.all<{ file: string }[]>("PRAGMA database_list");
+  if (!file.startsWith(realpathSync(tempDir))) {
+    await dbModule.closeDb();
+    throw new Error(
+      `The HMS opened ${file}, not the test database. Import HMS modules (even conf/config) only after startHarness().`,
+    );
+  }
   const link = await import("../../lib/adc/adcLink");
   link.startAdcLink();
 
@@ -46,8 +61,10 @@ export async function startHarness(name: string) {
   const now = () => Math.floor(Date.now() / 1000);
 
   const harness = {
-    db: (await dbModule.getDb()) as Database,
+    db: db as Database,
     now,
+    // Where ADCs connect (the proxy's encrypted side).
+    endpoint: proxy.frontEnd.lastEndpoint!,
 
     // Adds active cabinets on a ward (created if new) to the registry.
     async register(wardId: string, ...cabinetIds: string[]) {
@@ -67,9 +84,16 @@ export async function startHarness(name: string) {
       }
     },
 
-    // A fake ADC. Its ZeroMQ routing ID is its cabinet ID.
-    async adc(cabinetId: string): Promise<Dealer> {
+    // A fake ADC. Its ZeroMQ routing ID is its cabinet ID. encrypted:
+    // false connects without CurveZMQ, which the proxy refuses.
+    async adc(cabinetId: string, encrypted = true): Promise<Dealer> {
+      const { publicKey, secretKey } = curveKeyPair();
       const socket = new Dealer({
+        ...(encrypted && {
+          curveServerKey: keys.serverPublicKey,
+          curvePublicKey: publicKey,
+          curveSecretKey: secretKey,
+        }),
         routingId: cabinetId,
         receiveTimeout: 5000,
         sendTimeout: 5000,
@@ -82,14 +106,16 @@ export async function startHarness(name: string) {
       return socket;
     },
 
-    // A message with the common header (INT-FR-001), as JSON text. header
-    // overrides header fields, such as occurred_at.
+    // A message with the common header (INT-FR-001), signed with the
+    // cabinets' test key, as JSON text. header overrides header fields,
+    // such as occurred_at or credential.
     message(type: string, payload?: object, header: object = {}): string {
       return JSON.stringify({
         message_id: `${type}-${++counter}`,
         message_type: type,
         protocol_version: 1,
         occurred_at: now(),
+        credential: "test-key",
         payload,
         ...header,
       });

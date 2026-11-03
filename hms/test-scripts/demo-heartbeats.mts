@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-11-02
+ * Last modified: 2026-11-03
  * Purpose: Keeps the demo ADCs Online. The dashboard shows an ADC as
  * Offline once it misses N_MISS heartbeats, so this acts as each Online
  * cabinet from scripts/seed-demo-db.ts and sends a HEARTBEAT every T_HB
@@ -21,7 +21,8 @@
 
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
-import { Dealer } from "zeromq";
+import { curveKeyPair, Dealer } from "zeromq";
+import keys from "../zmq/curve-keys.json" with { type: "json" };
 
 // The cabinets the seed script leaves Online. ADC-4B-02 (Offline) and
 // ADC-SURG-02 (data error) are left out on purpose.
@@ -55,14 +56,31 @@ const dropped = new Set<string>();
 
 const sockets = cabinetIds.map((cabinetId) => {
   // The HMS knows each ADC by this ID, so it must be the cabinet ID.
-  const socket = new Dealer({ routingId: cabinetId, linger: 0 });
+  // Encrypted with CurveZMQ, like a real ADC (INT-NFR-002).
+  const { publicKey, secretKey } = curveKeyPair();
+  const socket = new Dealer({
+    routingId: cabinetId,
+    linger: 0,
+    curveServerKey: keys.serverPublicKey,
+    curvePublicKey: publicKey,
+    curveSecretKey: secretKey,
+  });
   socket.connect(values.endpoint);
-  // Read and drop any replies so they don't pile up.
+  // Read replies so they don't pile up, and acknowledge configuration
+  // updates as a real ADC would (HMS-FR-014).
   (async () => {
     try {
       for await (const [reply] of socket) {
-        const text = reply.toString();
-        if (text.includes('"NACK"')) console.error(`${cabinetId}: ${text}`);
+        const message = JSON.parse(reply.toString());
+        if (message.message_type === "NACK") {
+          console.error(`${cabinetId}: ${reply.toString()}`);
+        }
+        if (message.message_type === "CONFIG_UPDATE") {
+          void send(socket, cabinetId, "ACK", { reply_to: message.message_id });
+          console.log(
+            `${cabinetId} accepted ${message.payload.config_type} version ${message.payload.version}.`,
+          );
+        }
       }
     } catch {
       // The socket was closed.
@@ -81,7 +99,10 @@ function send(
   return socket.send(
     JSON.stringify({
       message_id: `${cabinetId}-${type}-${runId}-${++sent}`,
-      protocol_version: 1,
+      protocol_version: 2,
+      cabinet_id: cabinetId,
+      // The demo database's key for this ADC (INT-NFR-001).
+      credential: `demo-key-${cabinetId}`,
       occurred_at: Math.floor(Date.now() / 1000),
       message_type: type,
       payload,

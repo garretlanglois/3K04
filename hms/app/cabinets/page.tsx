@@ -31,7 +31,7 @@ async function Registry() {
   } catch (err) {
     console.error("[registry] could not load:", err);
     return (
-      <p role="alert" className="font-semibold text-red-600">
+      <p role="alert" className="font-semibold text-red-700">
         The ADC registry could not be loaded from the HMS database.
       </p>
     );
