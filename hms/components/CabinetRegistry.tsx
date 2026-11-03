@@ -318,7 +318,7 @@ function Result({ state }: { state: RegistryActionState }) {
   return (
     <p
       role={state.ok ? "status" : "alert"}
-      className={`mt-2 text-sm font-semibold ${state.ok ? "" : "text-red-600"}`}
+      className={`mt-2 text-sm font-semibold ${state.ok ? "" : "text-red-700"}`}
     >
       {state.message}
     </p>

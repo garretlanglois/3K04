@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-11-02
+ * Last modified: 2026-11-03
  * Purpose: The HMS roles and the functions each one may use, taken from the
  * HMS requirements document (stakeholders SH01-SH07 and the functional
  * requirements). This is the single list the permission checks use and the
@@ -62,13 +62,13 @@ export const FUNCTIONS = {
   ACKNOWLEDGE_ALARMS: {
     label: "Acknowledge alarms",
     roles: ["NURSE", "CHARGE_NURSE"],
-    available: false,
+    available: true,
     source: "HMS-FR-012, SH02, SH03",
   },
   RECEIVE_ESCALATIONS: {
     label: "Receive escalated critical alarms",
     roles: ["CHARGE_NURSE"],
-    available: false,
+    available: true,
     source: "HMS-FR-013",
   },
   VIEW_DOSE_ORDERS: {

@@ -181,7 +181,7 @@ function NotBuiltStar() {
     <StarIcon
       role="img"
       aria-label="Not built yet"
-      className="ml-1 inline size-3 -translate-y-px fill-red-600 align-middle text-red-600"
+      className="ml-1 inline size-3 -translate-y-px fill-red-600 align-middle text-red-700"
     />
   );
 }

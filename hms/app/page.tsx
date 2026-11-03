@@ -3,14 +3,19 @@
  * Last modified: 2026-11-03
  * Purpose: Dashboard home page. Shows each registered ADC's status from the
  * database (HMS-FR-011), the HMS's connections to the ZeroMQ proxy and the
- * SQLite database, and the active alarms (HMS-FR-004). Refreshes every
- * few seconds.
+ * SQLite database, and the active alarms (HMS-FR-004), which staff can
+ * acknowledge (HMS-FR-012). Refreshes every second.
  */
 
+import { Info, OctagonAlert, TriangleAlert } from "lucide-react";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { acknowledgeAction } from "@/app/alarmActions";
+import { AlarmTone } from "@/components/AlarmTone";
 import { AutoRefresh } from "@/components/AutoRefresh";
+import { Button } from "@/components/ui/button";
 import { DASHBOARD_REFRESH_MS } from "@/conf/constants";
+import { roleCan } from "@/conf/roles";
 import {
   getCabinetOverview,
   type CabinetOverview,
@@ -20,6 +25,7 @@ import { requireUser } from "@/lib/accounts/session";
 import { checkDatabase, getProxyStatus } from "@/lib/dashboard/systemStatus";
 import {
   getActiveAlarms,
+  escalatedFor,
   type ActiveAlarm,
   type Severity,
 } from "@/lib/dashboard/alarms";
@@ -64,7 +70,7 @@ async function AdcCards() {
   } catch (err) {
     console.error("[dashboard] could not load ADCs:", err);
     return (
-      <p role="alert" className="font-semibold text-red-600">
+      <p role="alert" className="font-semibold text-red-700">
         The ADC list could not be loaded from the HMS database.
       </p>
     );
@@ -78,7 +84,7 @@ async function AdcCards() {
   return (
     <div className="flex flex-col gap-4">
       {available.length === 0 && (
-        <p role="alert" className="font-semibold text-red-600">
+        <p role="alert" className="font-semibold text-red-700">
           No ADCs are connected.
           {cabinets.length === 0 && " No ADCs are registered yet."}
         </p>
@@ -132,7 +138,7 @@ function AdcCard({ cabinet, now }: { cabinet: CabinetOverview; now: number }) {
       <p className="text-xs">{cabinet.wardName}</p>
       <p
         className={`mt-2 text-2xl font-semibold ${
-          online ? "" : "text-red-600"
+          online ? "" : "text-red-700"
         }`}
       >
         {CONNECTION_LABELS[cabinet.connection]}
@@ -236,7 +242,7 @@ function StatusCard({
       <h2 className="font-semibold">{title}</h2>
       <p
         role={ok ? undefined : "alert"}
-        className={`mt-2 text-2xl font-semibold ${ok ? "" : "text-red-600"}`}
+        className={`mt-2 text-2xl font-semibold ${ok ? "" : "text-red-700"}`}
       >
         {label}
       </p>
@@ -260,7 +266,8 @@ async function AlarmCards() {
   // Read the database on each request, not once at build time.
   await connection();
   // Only signed-in users see HMS data.
-  await requireUser();
+  const user = await requireUser();
+  const canAcknowledge = roleCan(user.role, "ACKNOWLEDGE_ALARMS");
 
   let active: { now: number; alarms: ActiveAlarm[] };
   try {
@@ -268,32 +275,72 @@ async function AlarmCards() {
   } catch (err) {
     console.error("[dashboard] could not load alarms:", err);
     return (
-      <p role="alert" className="w-80 font-semibold text-red-600">
+      <p role="alert" className="w-80 font-semibold text-red-700">
         The alarms could not be loaded from the HMS database.
       </p>
     );
   }
 
   const { now, alarms } = active;
+  const unacknowledged = alarms.filter((a) => !a.acknowledgedAt);
+  // Escalated critical alarms are put in front of charge nurses (HMS-FR-013).
+  const escalated = roleCan(user.role, "RECEIVE_ESCALATIONS")
+    ? await escalatedFor(user, alarms)
+    : [];
   if (alarms.length === 0) {
     return <p className="w-80">No active alarms.</p>;
   }
   return (
     <div className="flex flex-col gap-4">
+      <AlarmTone
+        active={unacknowledged.some(
+          (a) => a.severity === "CRITICAL" && !a.clearedAt,
+        )}
+      />
+      {escalated.length > 0 && (
+        <p
+          role="alert"
+          className="w-80 border-2 border-black bg-red-100 p-3 font-semibold text-black"
+        >
+          Escalated to you: {escalated.length} critical alarm
+          {escalated.length === 1 ? " has" : "s have"} not been acknowledged for
+          over a minute.
+        </p>
+      )}
       {alarms.map((alarm) => (
-        <AlarmCard key={alarm.alarmId} alarm={alarm} now={now} />
+        <AlarmCard
+          key={alarm.alarmId}
+          alarm={alarm}
+          now={now}
+          canAcknowledge={canAcknowledge}
+        />
       ))}
     </div>
   );
 }
 
+// Severity is shown by icon and text as well as colour (HMS-NFR-008).
 const SEVERITY_STYLES: Record<Severity, string> = {
   CRITICAL: "bg-red-100",
   WARNING: "bg-amber-100",
   INFO: "bg-white",
 };
+const SEVERITY_ICONS = {
+  CRITICAL: OctagonAlert,
+  WARNING: TriangleAlert,
+  INFO: Info,
+};
 
-function AlarmCard({ alarm, now }: { alarm: ActiveAlarm; now: number }) {
+function AlarmCard({
+  alarm,
+  now,
+  canAcknowledge,
+}: {
+  alarm: ActiveAlarm;
+  now: number;
+  canAcknowledge: boolean;
+}) {
+  const Icon = SEVERITY_ICONS[alarm.severity];
   return (
     <div
       // Only unacknowledged critical alarms interrupt screen readers.
@@ -307,10 +354,11 @@ function AlarmCard({ alarm, now }: { alarm: ActiveAlarm; now: number }) {
       }`}
     >
       <p
-        className={`text-xs font-semibold tracking-widest ${
-          alarm.severity === "CRITICAL" ? "text-red-600" : ""
+        className={`flex items-center gap-1 text-xs font-semibold tracking-widest ${
+          alarm.severity === "CRITICAL" ? "text-red-700" : ""
         }`}
       >
+        <Icon aria-hidden className="size-4" />
         {alarm.severity}
       </p>
       <h2 className="font-semibold">{formatAlarmType(alarm.type)}</h2>
@@ -346,12 +394,21 @@ function AlarmCard({ alarm, now }: { alarm: ActiveAlarm; now: number }) {
         )}
         <dt>Status</dt>
         <dd>
+          {alarm.clearedAt ? "Resolved, " : ""}
           {alarm.acknowledgedAt
-            ? `Acknowledged by ${alarm.acknowledgedBy}`
-            : "Not acknowledged"}
+            ? `acknowledged by ${alarm.acknowledgedBy}`
+            : "not acknowledged"}
           {alarm.escalatedAt ? " · Escalated" : ""}
         </dd>
       </dl>
+      {canAcknowledge && !alarm.acknowledgedAt && (
+        <form action={acknowledgeAction} className="mt-3">
+          <input type="hidden" name="alarmId" value={alarm.alarmId} />
+          <Button type="submit" size="sm">
+            Acknowledge
+          </Button>
+        </form>
+      )}
     </div>
   );
 }

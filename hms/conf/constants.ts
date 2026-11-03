@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-11-02
+ * Last modified: 2026-11-03
  * Purpose: Fixed system constants from the SRS. Unlike config.ts, nothing
  * here comes from the environment, so browser code can import it too.
  */
@@ -29,6 +29,10 @@ export const N_MISS = 3;
 // T_ALARM (HMS-FR-004): longest from receiving an alarm until the
 // dashboard shows it, in ms.
 export const T_ALARM_MS = 10_000;
+
+// T_ESCALATE (HMS-FR-013): how long a critical alarm can go unacknowledged
+// before it is escalated to charge nurses, in seconds.
+export const T_ESCALATE_SECONDS = 60;
 
 // T_RETRY (HMS-FR-007): how often the HMS tries to reach an Offline ADC,
 // in seconds.

@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-11-02
+ * Last modified: 2026-11-03
  * Purpose: Every SQL statement the HMS runs. Opens the shared SQLite
  * connection, applies connection settings, creates all tables if they
  * don't already exist and runs queued transactions. Below that, one
@@ -423,6 +423,25 @@ async function createTables(db: Database): Promise<void> {
   }
 }
 
+// 21. Once an alarm is both acknowledged and cleared it leaves the active
+// list; log that as ALARM_CLOSED, whichever happened second (HMS-FR-012).
+async function createAlarmClosedTrigger(db: Database): Promise<void> {
+  await db.exec(`
+    CREATE TRIGGER IF NOT EXISTS alarms_closed
+    AFTER UPDATE OF acknowledged_at, cleared_at ON alarms
+    WHEN NEW.acknowledged_at IS NOT NULL AND NEW.cleared_at IS NOT NULL
+      AND (OLD.acknowledged_at IS NULL OR OLD.cleared_at IS NULL)
+    BEGIN
+      INSERT INTO user_action_logs
+        (user_id, cabinet_id, action, target_type, target_id, occurred_at,
+         outcome, details_json)
+      VALUES (NEW.acknowledged_by, NEW.cabinet_id, 'ALARM_CLOSED', 'ALARM',
+              NEW.alarm_id, MAX(NEW.acknowledged_at, NEW.cleared_at),
+              'SUCCESS', json_object('type', NEW.type));
+    END;
+  `);
+}
+
 // Next.js loads this module separately for startup code and for routes, and
 // reloads it on every edit in dev. Keeping the connection on globalThis
 // makes all of them share one.
@@ -498,6 +517,7 @@ async function initDb(): Promise<Database> {
     await db.exec("BEGIN IMMEDIATE;");
     try {
       await createTables(db);
+      await createAlarmClosedTrigger(db);
       await db.exec("COMMIT;");
     } catch (err) {
       // SQLite may have already rolled back; keep the original error.
@@ -881,7 +901,7 @@ export async function selectCabinetOverview(): Promise<CabinetOverviewRow[]> {
       s.last_valid_message_at,
       (SELECT COUNT(*) FROM alarms a
        WHERE a.cabinet_id = c.cabinet_id
-         AND a.cleared_at IS NULL
+         AND (a.cleared_at IS NULL OR a.acknowledged_at IS NULL)
          AND a.superseded_by_alarm_id IS NULL) AS active_alarms,
       CASE
         WHEN NOT EXISTS (SELECT 1 FROM configuration_versions) THEN NULL
@@ -1432,14 +1452,16 @@ export type ActiveAlarmRow = {
   raised_at: number;
   acknowledged_by: string | null;
   acknowledged_at: number | null;
+  cleared_at: number | null;
   escalated_at: number | null;
   connection_state: ConnectionStateValue | null;
   last_valid_message_at: number | null;
   mode: string | null;
 };
 
-// Alarms that haven't cleared or been replaced, from active cabinets (or
-// ward-wide), most severe first and then newest first.
+// Alarms that aren't both cleared and acknowledged (HMS-FR-012) and
+// haven't been replaced, from active cabinets (or ward-wide), most severe
+// first and then newest first.
 export async function selectActiveAlarms(): Promise<ActiveAlarmRow[]> {
   return (await getDb()).all<ActiveAlarmRow[]>(`
     SELECT
@@ -1453,6 +1475,7 @@ export async function selectActiveAlarms(): Promise<ActiveAlarmRow[]> {
       a.raised_at,
       COALESCE(u.username, a.acknowledged_by) AS acknowledged_by,
       a.acknowledged_at,
+      a.cleared_at,
       a.escalated_at,
       s.connection_state,
       s.last_valid_message_at,
@@ -1463,7 +1486,7 @@ export async function selectActiveAlarms(): Promise<ActiveAlarmRow[]> {
     LEFT JOIN users u ON u.user_id = a.acknowledged_by
     LEFT JOIN cabinets c ON c.cabinet_id = a.cabinet_id
     LEFT JOIN cabinet_status s ON s.cabinet_id = a.cabinet_id
-    WHERE a.cleared_at IS NULL
+    WHERE (a.cleared_at IS NULL OR a.acknowledged_at IS NULL)
       AND a.superseded_by_alarm_id IS NULL
       -- Retired cabinets leave every list (HMS-FR-017).
       AND (a.cabinet_id IS NULL OR c.is_active = 1)
@@ -1475,6 +1498,42 @@ export async function selectActiveAlarms(): Promise<ActiveAlarmRow[]> {
       END,
       a.raised_at DESC,
       a.alarm_id`);
+}
+
+// Records who acknowledged an alarm and when. Returns false if it doesn't
+// exist or was already acknowledged.
+export async function acknowledgeAlarmRow(
+  db: Database,
+  alarmId: string,
+  userId: string,
+  at: number,
+): Promise<boolean> {
+  const { changes } = await db.run(
+    `UPDATE alarms SET acknowledged_by = ?, acknowledged_at = ?
+     WHERE alarm_id = ? AND acknowledged_at IS NULL`,
+    userId,
+    at,
+    alarmId,
+  );
+  return Boolean(changes);
+}
+
+// Marks critical alarms raised before the cutoff and still not
+// acknowledged as escalated (HMS-FR-013).
+export async function escalateAlarmRows(
+  raisedBefore: number,
+  at: number,
+): Promise<void> {
+  await (
+    await getDb()
+  ).run(
+    `UPDATE alarms SET escalated_at = ?
+     WHERE severity = 'CRITICAL' AND acknowledged_at IS NULL
+       AND escalated_at IS NULL AND superseded_by_alarm_id IS NULL
+       AND raised_at <= ?`,
+    at,
+    raisedBefore,
+  );
 }
 
 // =====================================================================

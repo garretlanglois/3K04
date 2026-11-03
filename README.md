@@ -72,7 +72,9 @@ This works the same on Windows, macOS and Linux. It:
    shows an ADC as Online if it sent a message in the last 30 seconds.
 
 Open [http://localhost:3000](http://localhost:3000) and sign in with a demo
-account listed on the login page. Each line of output is labelled `[proxy]`,
+account listed on the login page. Unacknowledged critical alarms beep (after
+your first click or key press, as browsers require); sign in as a nurse or
+charge nurse and press **Acknowledge** on each to silence them. Each line of output is labelled `[proxy]`,
 `[next]` or `[adcs]`, and Ctrl+C stops everything.
 
 To keep the current `demo.db` instead of rebuilding it:
