@@ -1107,11 +1107,20 @@ export async function insertSyncBatch(
 }
 
 // Records a valid message from the cabinet, which means it is Online.
+// Returns the time of its last message before this one if it was Offline
+// (a reconnection), or null.
 export async function markCabinetOnline(
   db: Database,
   cabinetId: string,
   receivedAt: number,
-): Promise<void> {
+): Promise<number | null> {
+  const before = await db.get<{
+    connection_state: string;
+    last_valid_message_at: number | null;
+  }>(
+    "SELECT connection_state, last_valid_message_at FROM cabinet_status WHERE cabinet_id = ?",
+    cabinetId,
+  );
   await db.run(
     `INSERT INTO cabinet_status
        (cabinet_id, connection_state, last_valid_message_at, offline_since)
@@ -1123,6 +1132,9 @@ export async function markCabinetOnline(
     cabinetId,
     receivedAt,
   );
+  return before?.connection_state === "OFFLINE"
+    ? (before.last_valid_message_at ?? receivedAt)
+    : null;
 }
 
 // Saves the cabinet's reported mode. A buffered status older than the
@@ -1285,6 +1297,124 @@ export async function findUnknownIds(
   );
   const known = new Set(rows.map((row) => row[column]));
   return ids.filter((id) => !known.has(id));
+}
+
+// =====================================================================
+// Connection monitor (HMS-FR-006, HMS-FR-007, HMS-FR-018)
+// =====================================================================
+
+export type MonitoredCabinet = {
+  cabinet_id: string;
+  ward_id: string;
+  connection_state: ConnectionStateValue | null;
+  last_valid_message_at: number | null;
+};
+
+// Every active cabinet and its connection state.
+export async function selectMonitoredCabinets(): Promise<MonitoredCabinet[]> {
+  return (await getDb()).all<MonitoredCabinet[]>(
+    `SELECT c.cabinet_id, c.ward_id, s.connection_state,
+            s.last_valid_message_at
+     FROM cabinets c LEFT JOIN cabinet_status s ON s.cabinet_id = c.cabinet_id
+     WHERE c.is_active = 1`,
+  );
+}
+
+export async function markCabinetOffline(
+  db: Database,
+  cabinetId: string,
+  at: number,
+): Promise<void> {
+  await db.run(
+    `UPDATE cabinet_status SET connection_state = 'OFFLINE', offline_since = ?
+     WHERE cabinet_id = ?`,
+    at,
+    cabinetId,
+  );
+}
+
+// Adds an alarm the HMS raises itself, such as ADC_OFFLINE.
+export async function insertHmsAlarm(
+  db: Database,
+  alarm: {
+    alarmId: string;
+    cabinetId: string | null;
+    wardId: string;
+    type: string;
+    severity: "INFO" | "WARNING" | "CRITICAL";
+    medicationId?: string;
+    orderId?: string;
+    raisedAt: number;
+  },
+): Promise<void> {
+  await db.run(
+    `INSERT INTO alarms
+       (alarm_id, cabinet_id, ward_id, medication_id, order_id, type,
+        severity, raised_at, received_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    alarm.alarmId,
+    alarm.cabinetId,
+    alarm.wardId,
+    alarm.medicationId ?? null,
+    alarm.orderId ?? null,
+    alarm.type,
+    alarm.severity,
+    alarm.raisedAt,
+    alarm.raisedAt,
+  );
+}
+
+export async function hasActiveOutage(
+  db: Database,
+  wardId: string,
+): Promise<boolean> {
+  return Boolean(
+    await db.get(
+      `SELECT 1 FROM alarms WHERE type = 'NETWORK_OUTAGE' AND ward_id = ?
+         AND cleared_at IS NULL`,
+      wardId,
+    ),
+  );
+}
+
+// Hides the ward's ADC_OFFLINE alarms behind one NETWORK_OUTAGE alarm.
+export async function supersedeOfflineAlarms(
+  db: Database,
+  wardId: string,
+  outageAlarmId: string,
+): Promise<void> {
+  await db.run(
+    `UPDATE alarms SET superseded_by_alarm_id = ?
+     WHERE type = 'ADC_OFFLINE' AND ward_id = ? AND cleared_at IS NULL
+       AND superseded_by_alarm_id IS NULL`,
+    outageAlarmId,
+    wardId,
+  );
+}
+
+// Clears a reconnected cabinet's ADC_OFFLINE alarm and its ward's
+// NETWORK_OUTAGE. The ADC_OFFLINE alarms of cabinets still Offline on the
+// ward show again.
+export async function clearConnectionAlarms(
+  db: Database,
+  cabinetId: string,
+  wardId: string,
+  at: number,
+): Promise<void> {
+  await db.run(
+    `UPDATE alarms SET cleared_at = ?
+     WHERE cleared_at IS NULL
+       AND ((type = 'ADC_OFFLINE' AND cabinet_id = ?)
+         OR (type = 'NETWORK_OUTAGE' AND ward_id = ?))`,
+    at,
+    cabinetId,
+    wardId,
+  );
+  await db.run(
+    `UPDATE alarms SET superseded_by_alarm_id = NULL
+     WHERE type = 'ADC_OFFLINE' AND ward_id = ? AND cleared_at IS NULL`,
+    wardId,
+  );
 }
 
 // =====================================================================

@@ -30,8 +30,18 @@ export const N_MISS = 3;
 // dashboard shows it, in ms.
 export const T_ALARM_MS = 10_000;
 
-// How often the dashboard reloads its data (HMS-FR-011: within 5 s).
-export const DASHBOARD_REFRESH_MS = 5000;
+// T_RETRY (HMS-FR-007): how often the HMS tries to reach an Offline ADC,
+// in seconds.
+export const T_RETRY_SECONDS = 10;
+
+// T_DASH (HMS-FR-011, HMS-NFR-006): longest from the HMS receiving an
+// update until the dashboard shows it, in seconds.
+export const T_DASH_SECONDS = 2;
+
+// How often the dashboard reloads its data. Well under T_DASH, so a change
+// shows within T_DASH and a silent ADC is labelled stale within
+// N_MISS x T_HB + T_DASH (HMS-NFR-011).
+export const DASHBOARD_REFRESH_MS = 1000;
 
 // T_HMS_SESSION (HMS-NFR-004): a session locks after this long, in
 // seconds, without user input.

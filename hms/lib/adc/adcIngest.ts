@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-11-02
+ * Last modified: 2026-11-03
  * Purpose: Validates messages received from ADCs and stores them. Each
  * message is stored in one transaction: received_messages, cabinet_status,
  * alarms, inventory, event_records and sync_batches are all updated, or
@@ -22,6 +22,7 @@ import {
   nowSeconds,
 } from "./adcProtocol";
 import {
+  clearConnectionAlarms,
   findActiveCabinet,
   findAlarmCabinet,
   findMessageSender,
@@ -29,6 +30,7 @@ import {
   insertEventRecord,
   insertReceivedMessage,
   insertSyncBatch,
+  logAction,
   logDataError,
   markCabinetOnline,
   setCabinetMode,
@@ -40,10 +42,9 @@ import {
 } from "../db";
 
 export type IngestResult =
-  // Stored for the first time.
-  | { kind: "stored"; message: AdcMessage }
-  // Already stored earlier; nothing changed (INT-FR-003).
-  | { kind: "duplicate"; message: AdcMessage }
+  // Stored for the first time, or already stored earlier so nothing changed
+  // (INT-FR-003). reconnected: the ADC was Offline until this message.
+  | { kind: "stored" | "duplicate"; message: AdcMessage; reconnected: boolean }
   // Invalid; nothing stored (HMS-FR-016).
   | {
       kind: "rejected";
@@ -89,10 +90,10 @@ export async function ingestAdcMessage(
 
   try {
     const message = validate(cabinetId, json, receivedAt);
-    const stored = await withTransaction((db) =>
+    const { stored, reconnected } = await withTransaction((db) =>
       storeMessage(db, cabinetId, message, receivedAt),
     );
-    return { kind: stored ? "stored" : "duplicate", message };
+    return { kind: stored ? "stored" : "duplicate", message, reconnected };
   } catch (err) {
     if (!(err instanceof Rejection)) throw err;
     return reject(cabinetId, messageId, receivedAt, {
@@ -151,13 +152,13 @@ function validate(
   return message;
 }
 
-// Stores the message. Returns false if it was already stored.
+// Stores the message. stored is false if it was already stored.
 async function storeMessage(
   db: Database,
   cabinetId: string,
   message: AdcMessage,
   receivedAt: number,
-): Promise<boolean> {
+): Promise<{ stored: boolean; reconnected: boolean }> {
   const cabinet = await findActiveCabinet(db, cabinetId);
   if (!cabinet) {
     throw new Rejection(
@@ -170,15 +171,38 @@ async function storeMessage(
 
   // A duplicate still counts as hearing from the ADC. This runs first so
   // the cabinet_status row exists for the updates below.
-  await markCabinetOnline(db, cabinet.cabinet_id, receivedAt);
-  if (duplicate) return false;
+  const silentSince = await markCabinetOnline(
+    db,
+    cabinet.cabinet_id,
+    receivedAt,
+  );
+  if (silentSince !== null) {
+    // Back from Offline (HMS-FR-007): clear its alarms, log the outage.
+    await clearConnectionAlarms(
+      db,
+      cabinet.cabinet_id,
+      cabinet.ward_id,
+      receivedAt,
+    );
+    await logAction(db, {
+      cabinetId: cabinet.cabinet_id,
+      action: "RECONNECT",
+      targetType: "CABINET",
+      targetId: cabinet.cabinet_id,
+      outcome: "SUCCESS",
+      details: { outage_seconds: receivedAt - silentSince },
+      now: receivedAt,
+    });
+  }
+  const reconnected = silentSince !== null;
+  if (duplicate) return { stored: false, reconnected };
 
   if (message.message_type === "SYNC_BATCH") {
     await storeSyncBatch(db, cabinet, message, receivedAt);
   } else {
     await storeSingle(db, cabinet, message, receivedAt);
   }
-  return true;
+  return { stored: true, reconnected };
 }
 
 async function isAlreadyStored(

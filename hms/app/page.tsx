@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-11-02
+ * Last modified: 2026-11-03
  * Purpose: Dashboard home page. Shows each registered ADC's status from the
  * database (HMS-FR-011), the HMS's connections to the ZeroMQ proxy and the
  * SQLite database, and the active alarms (HMS-FR-004). Refreshes every
@@ -71,21 +71,38 @@ async function AdcCards() {
   }
 
   const { now, cabinets } = overview;
-  const connected = cabinets.filter((c) => c.connection === "ONLINE").length;
+  // Offline ADCs leave the list of available ADCs (HMS-FR-006).
+  const available = cabinets.filter((c) => c.connection === "ONLINE");
+  const unavailable = cabinets.filter((c) => c.connection !== "ONLINE");
 
   return (
     <div className="flex flex-col gap-4">
-      {connected === 0 && (
+      {available.length === 0 && (
         <p role="alert" className="font-semibold text-red-600">
           No ADCs are connected.
           {cabinets.length === 0 && " No ADCs are registered yet."}
         </p>
       )}
-      <div className="flex flex-wrap gap-4">
-        {cabinets.map((cabinet) => (
-          <AdcCard key={cabinet.cabinetId} cabinet={cabinet} now={now} />
-        ))}
-      </div>
+      {[
+        { heading: "Available", list: available },
+        { heading: "Offline or not reporting", list: unavailable },
+      ].map(
+        ({ heading, list }) =>
+          list.length > 0 && (
+            <section key={heading} aria-label={heading}>
+              <h2 className="mb-2 text-sm font-semibold">{heading}</h2>
+              <div className="flex flex-wrap gap-4">
+                {list.map((cabinet) => (
+                  <AdcCard
+                    key={cabinet.cabinetId}
+                    cabinet={cabinet}
+                    now={now}
+                  />
+                ))}
+              </div>
+            </section>
+          ),
+      )}
     </div>
   );
 }
@@ -120,6 +137,13 @@ function AdcCard({ cabinet, now }: { cabinet: CabinetOverview; now: number }) {
       >
         {CONNECTION_LABELS[cabinet.connection]}
       </p>
+      {!online && (
+        // Never shown as current once the ADC stops reporting
+        // (HMS-NFR-011).
+        <p className="text-xs font-semibold">
+          Stale: the values below are the last known.
+        </p>
+      )}
       <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-2 text-xs">
         <dt>Mode</dt>
         <dd>
