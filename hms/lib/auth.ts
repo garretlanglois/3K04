@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-10-31
+ * Last modified: 2026-11-02
  * Purpose: User accounts, logins and sessions. Passwords are stored only
  * as hashes (HMS-NFR-014). A session locks after T_HMS_SESSION without user
  * input (HMS-NFR-004). Logins, failed logins, logouts and locked sessions
@@ -15,12 +15,7 @@ import type { Database } from "sqlite";
 import { T_HMS_SESSION_SECONDS } from "../conf/constants";
 import { nowSeconds } from "./adcProtocol";
 import { getDb, withTransaction } from "./db";
-import {
-  checkPasswordRules,
-  getDummyHash,
-  hashPassword,
-  verifyPassword,
-} from "./password";
+import { checkPasswordRules, hashPassword, verifyPassword } from "./password";
 
 export type SessionUser = {
   userId: string;
@@ -69,8 +64,7 @@ export async function createUser(
   const rule = checkPasswordRules(input.password);
   if (rule) throw new AccountError(rule);
 
-  // Hashing is slow on purpose, so it happens before the transaction.
-  const passwordHash = await hashPassword(input.password);
+  const passwordHash = hashPassword(input.password);
   const userId = randomUUID();
 
   return withTransaction(async (db) => {
@@ -133,11 +127,8 @@ export async function login(
     username.trim(),
   );
 
-  // Check a hash even when the user doesn't exist, so both take as long.
-  const passwordMatches = await verifyPassword(
-    password,
-    user?.password_hash ?? (await getDummyHash()),
-  );
+  const passwordMatches =
+    !!user && verifyPassword(password, user.password_hash);
 
   if (!user || !passwordMatches || !user.is_active) {
     const reason = !user
