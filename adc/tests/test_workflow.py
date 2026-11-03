@@ -42,6 +42,8 @@ class DispenseWorkflowTests(unittest.TestCase):
         result = flow.confirm(2)
         self.assertEqual((result.quantity_before, result.quantity_after), (40, 38))
         self.assertEqual(flow.request['status'], 'COMPLETED')
+        summary = flow.snapshot()['request']
+        self.assertEqual((summary.status, summary.requested_quantity), ('COMPLETED', 2))
         self.assertEqual(flow.cabinet.drawer_status(), {'open': False, 'locked': True})
         self.assertEqual(flow.confirm(2), result)
         self.assertEqual(len(self.inventory.pending_transactions()), 1)

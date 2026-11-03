@@ -1,6 +1,7 @@
 """Connect the local UI to sign-in and dispensing, without a Tk dependency."""
 
 import sqlite3
+from dataclasses import dataclass
 from datetime import datetime
 
 from .authorization import DemoSignIn
@@ -9,12 +10,18 @@ from .models import Fault
 from .states import Event, FaultType
 
 
+@dataclass(frozen=True)
+class RequestSummary:
+    status: str
+    requested_quantity: int
+
+
 class DispenseWorkflow:
     def __init__(self, cabinets, authorization_service):
         self.cabinets = {cabinet.cabinet_id: cabinet for cabinet in cabinets}
         self.cabinet_id = next(iter(self.cabinets))
         self._sign_ins = {
-            key: DemoSignIn(authorization_service, cabinet.dispensing.store, cabinet_id=key)
+            key: DemoSignIn(authorization_service, cabinet.dispensing, cabinet_id=key)
             for key, cabinet in self.cabinets.items()
         }
         self.transaction_id = None
@@ -36,6 +43,11 @@ class DispenseWorkflow:
     def user_id(self):
         return self.sign_in.user_id
 
+    def cabinet_options(self) -> tuple[tuple[str, str], ...]:
+        """Return cabinet IDs and medication names for the selector."""
+        return tuple((key, cabinet.dispensing.inventory.medication_name)
+                     for key, cabinet in self.cabinets.items())
+
     def _durable(self, action, *args, **kwargs):
         try:
             return action(*args, **kwargs)
@@ -51,7 +63,7 @@ class DispenseWorkflow:
 
     @property
     def request(self):
-        return self._durable(self.service.store.request, self.transaction_id) if self.transaction_id else None
+        return self._durable(self.service.request, self.transaction_id) if self.transaction_id else None
 
     @property
     def active(self):
@@ -60,7 +72,7 @@ class DispenseWorkflow:
 
     def _record(self, event_type):
         return self._durable(
-            self.service.store.record_event, event_type, cabinet_id=self.cabinet_id,
+            self.service.record_event, event_type, cabinet_id=self.cabinet_id,
             user_id=self.user_id, outcome='SUCCESS', transaction_id=self.transaction_id)
 
     def select(self, cabinet_id):
@@ -103,7 +115,7 @@ class DispenseWorkflow:
         try:
             request = self._durable(self.service.begin, self._quantity(quantity), user_id=actor)
         except ValueError as exc:
-            self._durable(self.service.store.record_event, 'REQUEST_REJECTED',
+            self._durable(self.service.record_event, 'REQUEST_REJECTED',
                           cabinet_id=self.cabinet_id, user_id=actor, outcome='REJECTED',
                           reason=str(exc), requested_quantity=quantity)
             raise
@@ -142,13 +154,14 @@ class DispenseWorkflow:
     def snapshot(self):
         inventory = self._durable(self.service.refresh)
         request = self.request
-        unresolved = self._durable(self.service.store.open_requests, self.cabinet_id)
+        open_requests = self._durable(self.service.open_requests)
         return {
             'cabinet_id': self.cabinet_id, 'medication': inventory.medication_name,
             'stock': inventory.quantity, 'limit': inventory.max_dispense,
             'mode': self.cabinet.state.name, 'user_id': self.user_id,
-            'drawer': self.cabinet.drawer_status(), 'request': request,
-            'unresolved': any(r['status'] == 'UNRESOLVED' for r in unresolved),
+            'drawer': self.cabinet.drawer_status(),
+            'request': RequestSummary(request['status'], request['requested_quantity']) if request else None,
+            'unresolved': any(r['status'] == 'UNRESOLVED' for r in open_requests),
             'faults': tuple(f.fault_type.name for f in self.cabinet.active_faults),
             'result': self.last_result,
         }

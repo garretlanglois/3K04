@@ -32,8 +32,8 @@ class DispensingWindow:
 
         selection = self._panel(body, '1  Select medication and sign in', 3)
         self.choices = {
-            f'{cab.dispensing.inventory.medication_name} — {key}': key
-            for key, cab in workflow.cabinets.items()
+            f'{medication} — {cabinet_id}': cabinet_id
+            for cabinet_id, medication in workflow.cabinet_options()
         }
         self.medication = tk.StringVar(value=next(iter(self.choices)))
         self.selector = ttk.Combobox(selection, textvariable=self.medication,
@@ -160,7 +160,7 @@ class DispensingWindow:
                 self._enable(widget, False)
             return
         request = data['request']
-        active = request is not None and request['status'] == 'ACTIVE'
+        active = request is not None and request.status == 'ACTIVE'
         signed_in = data['user_id'] is not None
         normal = data['mode'] == 'NORMAL'
         opened, locked = data['drawer']['open'], data['drawer']['locked']
@@ -169,7 +169,7 @@ class DispensingWindow:
         self.stock.set(f"{data['medication']}  |  Recorded stock: {data['stock']} units  |  Request limit: {data['limit']} units")
         position = 'UNKNOWN' if opened is None else ('OPEN' if opened else 'CLOSED')
         lock = 'UNKNOWN' if locked is None else ('LOCKED' if locked else 'UNLOCKED')
-        progress = f"{request['status']} — requested {request['requested_quantity']} units" if request else 'No current request'
+        progress = f"{request.status} — requested {request.requested_quantity} units" if request else 'No current request'
         self.drawer_status.set(f'{position} / {lock}  |  {progress}')
         self.selector.configure(state='disabled' if signed_in or active else 'readonly')
         self._enable(self.badge_entry, not signed_in)
