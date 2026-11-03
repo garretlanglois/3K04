@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-10-31
+ * Last modified: 2026-11-02
  * Purpose: The HMS roles and the functions each one may use, taken from the
  * HMS requirements document (stakeholders SH01-SH07 and the functional
  * requirements). This is the single list the permission checks use and the
@@ -104,7 +104,7 @@ export const FUNCTIONS = {
   MANAGE_ACCOUNTS: {
     label: "Create, edit and disable user accounts, and assign roles",
     roles: ["IT_ADMIN"],
-    available: false,
+    available: true,
     source: "HMS-FR-008",
   },
   DISTRIBUTE_CONFIG: {
