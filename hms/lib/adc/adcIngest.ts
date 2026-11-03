@@ -35,6 +35,7 @@ import {
   markCabinetOnline,
   setCabinetMode,
   syncBatchExists,
+  syncLowStockAlarms,
   upsertAlarm,
   upsertInventory,
   withTransaction,
@@ -363,6 +364,8 @@ async function storeInventory(
       messageId: message.message_id,
     });
   }
+  // Raise or clear LOW_STOCK from the new counts (HMS-FR-010).
+  await syncLowStockAlarms(db, cabinet.cabinet_id, receivedAt);
 }
 
 async function storeAlarm(
