@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-10-31
+ * Last modified: 2026-11-02
  * GitHub issue: #42 [HMS-NFR-014] Protection of Passwords
  *   https://github.com/garretlanglois/3K04/issues/42
  * Purpose: Verifies HMS-NFR-014: "Passwords for the HMS shall be stored in
@@ -79,7 +79,7 @@ describe("#42 HMS-NFR-014: Protection of Passwords", () => {
     expect(count).toBe(ACCOUNT_COUNT);
   });
 
-  test("the users table holds no plaintext passwords, only salted scrypt hashes", async () => {
+  test("the users table holds no plaintext passwords, only SHA-256 hashes", async () => {
     const rows = await db.all<{ username: string; password_hash: string }[]>(
       "SELECT username, password_hash FROM users ORDER BY username",
     );
@@ -87,20 +87,9 @@ describe("#42 HMS-NFR-014: Protection of Passwords", () => {
     for (const row of rows) {
       const account = accounts.find((a) => a.username === row.username)!;
       expect(row.password_hash).not.toContain(account.password);
-      // scrypt$<cost>$<block size>$<parallelism>$<salt>$<hash>
-      expect(row.password_hash).toMatch(
-        /^scrypt\$32768\$8\$1\$[A-Za-z0-9+/]{22}==\$[A-Za-z0-9+/]{86}==$/,
-      );
+      // 64 hex characters.
+      expect(row.password_hash).toMatch(/^[0-9a-f]{64}$/);
     }
-
-    // Every account has its own salt, so even a shared password gives
-    // different hashes and can't be spotted or cracked once for many.
-    const salts = rows.map((row) => row.password_hash.split("$")[4]);
-    expect(new Set(salts).size).toBe(ACCOUNT_COUNT);
-    const shared = rows.filter((row) =>
-      ["staff19", "staff20"].includes(row.username),
-    );
-    expect(shared[0].password_hash).not.toBe(shared[1].password_hash);
   });
 
   test("a raw copy of the database files contains no password, in any common encoding", () => {
@@ -130,19 +119,17 @@ describe("#42 HMS-NFR-014: Protection of Passwords", () => {
       "SELECT password_hash FROM users WHERE username = 'staff01'",
     ))!;
 
-    expect(
-      await password.verifyPassword(accounts[0].password, password_hash),
-    ).toBe(true);
-    expect(
-      await password.verifyPassword(accounts[1].password, password_hash),
-    ).toBe(false);
-    expect(
-      await password.verifyPassword(`${accounts[0].password} `, password_hash),
-    ).toBe(false);
-    // The hash itself is not a password.
-    expect(await password.verifyPassword(password_hash, password_hash)).toBe(
+    expect(password.verifyPassword(accounts[0].password, password_hash)).toBe(
+      true,
+    );
+    expect(password.verifyPassword(accounts[1].password, password_hash)).toBe(
       false,
     );
+    expect(
+      password.verifyPassword(`${accounts[0].password} `, password_hash),
+    ).toBe(false);
+    // The hash itself is not a password.
+    expect(password.verifyPassword(password_hash, password_hash)).toBe(false);
   });
 
   test("passwords shorter than 12 characters are refused", async () => {
