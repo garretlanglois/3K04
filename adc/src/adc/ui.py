@@ -7,6 +7,14 @@ from tkinter import messagebox, ttk
 from .workflow import DispenseWorkflow
 
 
+SEVERITY_COLOURS = {
+    None: ('#e6f4ea', '#185b2b'),
+    'warning': ('#fff3cd', '#664d03'),
+    'error': ('#fde7e9', '#9b1c20'),
+    'critical': ('#8b0000', '#ffffff'),
+}
+
+
 class DispensingWindow:
     def __init__(self, root, workflow, delivery=None):
         self.root, self.workflow, self.delivery = root, workflow, delivery
@@ -28,7 +36,19 @@ class DispensingWindow:
         ttk.Label(body, text='Medication dispensing', font=('Segoe UI', 22, 'bold')).grid(sticky='w')
         ttk.Label(body, text='SIMULATED HARDWARE  •  Synthetic staff IDs and medication stock').grid(sticky='w', pady=(0, 4))
         self.status = tk.StringVar()
-        ttk.Label(body, textvariable=self.status, font=('Segoe UI', 14, 'bold')).grid(sticky='w', pady=5)
+        status_panel = ttk.Frame(body)
+        status_panel.grid(row=2, sticky='ew', pady=5)
+        ttk.Label(status_panel, textvariable=self.status, font=('Segoe UI', 14, 'bold')).pack(anchor='w')
+        self.alarm = tk.StringVar()
+        self.alarm_label = tk.Label(status_panel, textvariable=self.alarm,
+                                    font=('Segoe UI', 14, 'bold'), anchor='w',
+                                    justify='left', wraplength=1020)
+        self.alarm_label.pack(fill='x')
+        self.fault_status = tk.StringVar()
+        self.fault_label = tk.Label(status_panel, textvariable=self.fault_status,
+                                    font=('Segoe UI', 12), anchor='w',
+                                    justify='left', wraplength=1020)
+        self.fault_label.pack(fill='x')
 
         selection = self._panel(body, '1  Select medication and sign in', 3)
         self.choices = {
@@ -154,11 +174,13 @@ class DispensingWindow:
         try:
             data = self.workflow.snapshot()
         except (sqlite3.Error, OSError, ValueError) as exc:
+            self._refresh_alerts(unavailable=True)
             self.status.set('FAULT | Records unavailable')
             self._message(str(exc), error=True)
             for widget in (self.begin_button, self.open_button, self.confirm_button, self.login_button):
                 self._enable(widget, False)
             return
+        self._refresh_alerts()
         request = data['request']
         active = request is not None and request['status'] == 'ACTIVE'
         signed_in = data['user_id'] is not None
@@ -195,11 +217,36 @@ class DispensingWindow:
             self._message('Cabinet blocked: ' + ', '.join(data['faults']) + '. Close any open drawer.', error=True)
         self.connection.set('HMS: ' + ('online' if self.delivery and self.delivery.online else 'offline — records retained locally'))
 
+    def _refresh_alerts(self, unavailable=False):
+        alerts = self.workflow.alert_snapshot()
+        severity = alerts['severity']
+        if alerts['alarms']:
+            cabinets = ', '.join(sorted({f['cabinet_id'] for f in alerts['alarms']}))
+            text = f"ALARM ACTIVE | {severity.upper()} | {len(alerts['alarms'])} active fault(s) | {cabinets}"
+        else:
+            text = 'ALARM CLEAR | No active cabinet faults'
+        if unavailable:
+            text = 'ALARM STATUS UNAVAILABLE | Check cabinet and records' + (
+                f' | Known severity: {severity.upper()}' if severity else '')
+            severity = 'critical' if severity == 'critical' else 'error'
+        self.alarm.set(text)
+        bg, fg = SEVERITY_COLOURS[severity]
+        self.alarm_label.configure(bg=bg, fg=fg)
+        self.fault_status.set('Selected cabinet faults: ' + (
+            '; '.join(f"{f['type']} [{f['severity'].upper()}]" for f in alerts['faults'])
+            or ('Unavailable' if unavailable else 'None')))
+        selected_severity = alerts['selected_severity']
+        if unavailable and selected_severity != 'critical':
+            selected_severity = 'error'
+        bg, fg = SEVERITY_COLOURS[selected_severity]
+        self.fault_label.configure(bg=bg, fg=fg)
+
     def _tick(self):
         try:
             self.workflow.poll()
             self._refresh()
         except (ValueError, RuntimeError, sqlite3.Error, OSError) as exc:
+            self._refresh_alerts(unavailable=True)
             self._message(str(exc), error=True)
         self.root.after(100, self._tick)
 

@@ -139,6 +139,23 @@ class DispenseWorkflow:
         for cabinet in self.cabinets.values():
             cabinet.check_hardware()
 
+    def alert_snapshot(self):
+        """Local active alarms, independent of storage reads and HMS delivery."""
+        rank = {'warning': 1, 'error': 2, 'critical': 3}
+        faults = tuple(
+            {'cabinet_id': cabinet.cabinet_id, 'type': fault.fault_type.name,
+             'severity': fault.fault_type.severity()}
+            for cabinet in self.cabinets.values() for fault in cabinet.active_faults
+        )
+        faults = tuple(sorted(faults, key=lambda f: (-rank[f['severity']], f['cabinet_id'], f['type'])))
+        selected = tuple(f for f in faults if f['cabinet_id'] == self.cabinet_id)
+        return {
+            'faults': selected,
+            'selected_severity': max((f['severity'] for f in selected), key=rank.get, default=None),
+            'alarms': faults,
+            'severity': max((f['severity'] for f in faults), key=rank.get, default=None),
+        }
+
     def snapshot(self):
         inventory = self._durable(self.service.refresh)
         request = self.request
