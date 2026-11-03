@@ -16,6 +16,7 @@
  */
 
 import { curveKeyPair, Dealer } from "zeromq";
+import { T_HB_SECONDS, T_TELEM_SECONDS } from "../conf/constants";
 import keys from "../zmq/curve-keys.json";
 
 export type LoadOptions = {
@@ -165,8 +166,8 @@ async function main(): Promise<number> {
     endpoint: values.endpoint,
     cabinets: ids.map((id) => ({ id, credential: "load-key" })),
     seconds: Number(values.minutes) * 60,
-    heartbeatMs: 10_000, // T_HB
-    statusMs: 10_000, // T_TELEM
+    heartbeatMs: T_HB_SECONDS * 1000,
+    statusMs: T_TELEM_SECONDS * 1000,
     burstMs: 5 * 60_000,
     burstSize: 20,
   });

@@ -23,6 +23,27 @@ export const HISTORY_MAX_RECORDS = 5000;
 // T_HB (HMS-FR-006): time between ADC heartbeats, in seconds.
 export const T_HB_SECONDS = 10;
 
+// T_TELEM (HMS-NFR-002): time between ADC STATUS messages, in seconds.
+export const T_TELEM_SECONDS = 10;
+
+// T_INGEST (HMS-NFR-005): longest from an ADC creating a log entry until
+// the HMS stores it, while connected, in seconds.
+export const T_INGEST_SECONDS = 30;
+
+// T_SYNC (HMS-FR-007): the lowest rate the HMS must accept buffered
+// messages at after a reconnection, in messages per minute.
+export const T_SYNC_PER_MINUTE = 1000;
+
+// T_CLOCK: the largest allowed difference between an ADC's clock and the
+// HMS's, in seconds. Messages more than a minute ahead are refused
+// (HMS-FR-016, MAX_CLOCK_AHEAD_SECONDS in lib/adc/adcProtocol.ts).
+export const T_CLOCK_SECONDS = 5;
+
+// PAR_MIN (HMS-FR-010): the default minimum stock for a medication. Each
+// medication can set its own (medications.par_min), as can MAX_DISPENSE
+// (medications.max_dispense).
+export const PAR_MIN_DEFAULT = 5;
+
 // N_MISS (HMS-FR-006): heartbeats an ADC can miss before it is Offline.
 export const N_MISS = 3;
 

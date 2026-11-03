@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-11-02
+ * Last modified: 2026-11-03
  * Purpose: GET /api/history searches stored ADC events and HMS action
  * records (HMS-FR-005, US-HMS-04).
  *
@@ -18,10 +18,16 @@ import { guardedGet } from "@/lib/history/apiRoute";
 import { searchHistory } from "@/lib/history/history";
 import { parseHistoryFilters } from "@/lib/history/historyFilters";
 
-export const GET = guardedGet("SEARCH_HISTORY", "HISTORY", async (request) => {
-  const check = parseHistoryFilters(new URL(request.url).searchParams);
-  if (!check.ok) {
-    return Response.json({ error: check.error }, { status: 400 });
-  }
-  return Response.json(await searchHistory(check.filters));
-});
+export const GET = guardedGet(
+  "SEARCH_HISTORY",
+  "HISTORY",
+  async (request, user) => {
+    const check = parseHistoryFilters(new URL(request.url).searchParams);
+    if (!check.ok) {
+      return Response.json({ error: check.error }, { status: 400 });
+    }
+    return Response.json(
+      await searchHistory(check.filters, { requestedBy: user.userId }),
+    );
+  },
+);
