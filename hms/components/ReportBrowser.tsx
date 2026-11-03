@@ -47,20 +47,20 @@ export function ReportBrowser({ cabinets }: Props) {
       <form onSubmit={onSubmit} aria-label="Generate inventory reports">
         <fieldset className="flex flex-wrap gap-x-5 gap-y-2">
           <legend className="mb-2 text-xs font-semibold">Cabinets</legend>
-          {cabinets.map(({ cabinet_id, ward_id }) => (
-            <label key={cabinet_id} className="flex items-center gap-2">
+          {cabinets.map(({ cabinetId, wardId }) => (
+            <label key={cabinetId} className="flex items-center gap-2">
               <input
                 type="checkbox"
-                checked={chosen.includes(cabinet_id)}
+                checked={chosen.includes(cabinetId)}
                 onChange={(e) =>
                   setChosen(
                     e.target.checked
-                      ? [...chosen, cabinet_id]
-                      : chosen.filter((id) => id !== cabinet_id),
+                      ? [...chosen, cabinetId]
+                      : chosen.filter((id) => id !== cabinetId),
                   )
                 }
               />
-              {cabinet_id} ({ward_id})
+              {cabinetId} ({wardId})
             </label>
           ))}
         </fieldset>
@@ -68,7 +68,7 @@ export function ReportBrowser({ cabinets }: Props) {
           <Button
             type="button"
             variant="outline"
-            onClick={() => setChosen(cabinets.map((c) => c.cabinet_id))}
+            onClick={() => setChosen(cabinets.map((c) => c.cabinetId))}
           >
             Select all
           </Button>
@@ -84,7 +84,7 @@ export function ReportBrowser({ cabinets }: Props) {
         <QueryStatus state={query.state} retry={query.run} />
         {query.state.status === "done" &&
           query.state.data.reports.map((report) => (
-            <Report key={report.cabinet_id} report={report} />
+            <Report key={report.cabinetId} report={report} />
           ))}
       </div>
     </div>
@@ -94,18 +94,18 @@ export function ReportBrowser({ cabinets }: Props) {
 function Report({ report: r }: { report: InventoryReport }) {
   return (
     <section
-      aria-labelledby={`report-${r.cabinet_id}`}
+      aria-labelledby={`report-${r.cabinetId}`}
       className="flex flex-col gap-2"
     >
-      <h2 id={`report-${r.cabinet_id}`} className="text-xl font-semibold">
-        {r.cabinet_id} · {r.ward_name}
+      <h2 id={`report-${r.cabinetId}`} className="text-xl font-semibold">
+        {r.cabinetId} · {r.wardName}
       </h2>
       {r.stale && (
         <p
           role="status"
           className="border-2 border-black bg-amber-100 p-3 font-semibold text-black"
         >
-          {r.cabinet_id} is{" "}
+          {r.cabinetId} is{" "}
           {r.connection === "OFFLINE" ? "Offline" : "reporting data errors"}, so
           there is no current report. The inventory below is the last stored and
           may be stale.
@@ -113,22 +113,22 @@ function Report({ report: r }: { report: InventoryReport }) {
       )}
       <p className="text-sm">
         Last inventory update:{" "}
-        {r.last_inventory_at ? <Time seconds={r.last_inventory_at} /> : "never"}
+        {r.lastInventoryAt ? <Time seconds={r.lastInventoryAt} /> : "never"}
       </p>
       <DataTable
-        caption={`Inventory of ${r.cabinet_id}`}
+        caption={`Inventory of ${r.cabinetId}`}
         columns={["Drawer", "Medication", "Quantity", "Par level"]}
         rows={r.items.map((item) => ({
-          key: `${item.drawer_id}-${item.medication}`,
+          key: `${item.drawerId}-${item.medication}`,
           cells: [
-            item.drawer_id,
+            item.drawerId,
             item.medication,
-            item.quantity < item.par_min ? (
+            item.quantity < item.parMin ? (
               <strong key="low">{item.quantity} (low)</strong>
             ) : (
               item.quantity
             ),
-            item.par_min,
+            item.parMin,
           ],
         }))}
       />
@@ -137,14 +137,14 @@ function Report({ report: r }: { report: InventoryReport }) {
       </p>
       {r.faults.length > 0 && (
         <DataTable
-          caption={`Faults of ${r.cabinet_id}`}
+          caption={`Faults of ${r.cabinetId}`}
           columns={["Time", "Fault", "Drawer"]}
           rows={r.faults.map((f) => ({
-            key: `${f.occurred_at}-${f.fault}`,
+            key: `${f.occurredAt}-${f.fault}`,
             cells: [
-              <Time key="time" seconds={f.occurred_at} />,
+              <Time key="time" seconds={f.occurredAt} />,
               f.fault,
-              f.drawer_id ?? "—",
+              f.drawerId ?? "—",
             ],
           }))}
         />

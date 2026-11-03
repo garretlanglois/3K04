@@ -49,7 +49,7 @@ export function AccountManager({ accounts }: { accounts: Account[] }) {
         caption="User accounts"
         columns={["Username", "Role, password and status"]}
         rows={accounts.map((a) => ({
-          key: a.user_id,
+          key: a.userId,
           cells: [a.username, <AccountForm key="form" account={a} />],
         }))}
       />
@@ -61,7 +61,7 @@ function AccountForm({ account }: { account: Account }) {
   const [message, update, pending] = useActionState(updateAccountAction, "");
   return (
     <form action={update} className="flex flex-wrap items-center gap-3">
-      <input type="hidden" name="userId" value={account.user_id} />
+      <input type="hidden" name="userId" value={account.userId} />
       <RoleSelect label={`Role of ${account.username}`} role={account.role} />
       <input
         name="password"
@@ -71,11 +71,7 @@ function AccountForm({ account }: { account: Account }) {
         className={inputClass}
       />
       <label className="flex items-center gap-2">
-        <input
-          type="checkbox"
-          name="active"
-          defaultChecked={account.is_active === 1}
-        />
+        <input type="checkbox" name="active" defaultChecked={account.active} />
         Active
       </label>
       <Button type="submit" size="sm" disabled={pending}>

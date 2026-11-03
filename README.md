@@ -50,36 +50,51 @@ npm run dev     # the Next.js server
 
 ## Running the demo
 
-For a demo, the HMS can run on a separate database, `demo.db`, filled with
-ten pre-made ADCs and 35 days of history: dispenses, restocks, alarms,
+For a demo, the HMS runs on a separate database, `demo.db`, filled with ten
+pre-made ADCs and 35 days of history: dispenses, restocks, alarms,
 inventory, dose orders and configuration versions. The ADCs are in
 different states: Online, Offline, Maintenance, Fault, a data error, and one
 that was retired and replaced.
 
-All times are relative to when the file is built, so build it shortly before
-the demo (from the `hms` folder). `--force` replaces an existing `demo.db`:
+Start everything with one command, from the `hms` folder, before the demo
+begins:
 
 ```bash
-npm run seed-demo -- --force
+npm run demo
 ```
 
-Start the proxy and the server on it:
+This works the same on Windows, macOS and Linux. It:
+
+1. Rebuilds `demo.db`. All times are relative to when it's built, so the
+   history always covers the last 35 days.
+2. Starts the ZeroMQ proxy and the Next.js server on `demo.db`.
+3. Sends heartbeats for the ADCs that should be Online. The dashboard only
+   shows an ADC as Online if it sent a message in the last 30 seconds.
+
+Open [http://localhost:3000](http://localhost:3000) and sign in with a demo
+account listed on the login page. Each line of output is labelled `[proxy]`,
+`[next]` or `[adcs]`, and Ctrl+C stops everything.
+
+To keep the current `demo.db` instead of rebuilding it:
 
 ```bash
-DB_FILE=demo.db npm run dev:all
+npm run demo -- --keep
 ```
 
-The dashboard only shows an ADC as Online if it sent a message in the last
-30 seconds. In a second terminal, send heartbeats for the ADCs that should be
-Online:
+### Dropped connections and faults
 
-```bash
-npm run demo-heartbeats
-```
+While the demo runs, type these into the same terminal and press Enter:
 
-Stop it with Ctrl+C to watch those ADCs go Offline. Sign in with the demo
-accounts listed on the login page. `demo.db` is not committed to git; build
-it again whenever you need fresh dates.
+| Command | Effect |
+|---|---|
+| `drop ADC-ICU-01` | Stops that ADC's heartbeats. The dashboard shows it Offline after about 30 seconds. |
+| `restore ADC-ICU-01` | Starts them again. It shows Online at the next dashboard refresh. |
+| `fault ADC-ICU-01` | Sends a critical drawer-open alarm from that ADC. It appears on the dashboard within 5 seconds. |
+| `list` | Shows which ADCs are sending. |
+
+These work for any Online ADC: ADC-ICU-01, ADC-ICU-02, ADC-ED-01,
+ADC-ED-02, ADC-4B-01, ADC-SURG-01 or ADC-ONC-02. `demo.db` is not committed
+to git.
 
 ## Tests
 

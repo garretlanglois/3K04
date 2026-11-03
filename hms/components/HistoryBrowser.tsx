@@ -100,8 +100,8 @@ export function HistoryBrowser({ options }: Props) {
           >
             <option value="">All cabinets</option>
             {options?.cabinets.map((c) => (
-              <option key={c.cabinet_id} value={c.cabinet_id}>
-                {c.cabinet_id} ({c.ward_id})
+              <option key={c.cabinetId} value={c.cabinetId}>
+                {c.cabinetId} ({c.wardId})
               </option>
             ))}
           </Select>
@@ -114,7 +114,7 @@ export function HistoryBrowser({ options }: Props) {
           >
             <option value="">All users</option>
             {options?.users.map((u) => (
-              <option key={u.user_id} value={u.user_id}>
+              <option key={u.userId} value={u.userId}>
                 {u.username}
               </option>
             ))}
@@ -128,7 +128,7 @@ export function HistoryBrowser({ options }: Props) {
           >
             <option value="">All medications</option>
             {options?.medications.map((m) => (
-              <option key={m.medication_id} value={m.medication_id}>
+              <option key={m.medicationId} value={m.medicationId}>
                 {m.name}
               </option>
             ))}
@@ -195,19 +195,19 @@ function Results({ result }: { result: HistoryResult }) {
           "Stored by HMS",
         ]}
         rows={result.records.map((r) => ({
-          key: `${r.source}-${r.record_id}`,
+          key: `${r.source}-${r.recordId}`,
           cells: [
-            r.cabinet_id ?? "HMS",
-            <Time key="occurred" seconds={r.occurred_at} />,
-            r.event_type,
-            r.username ?? r.user_id ?? "—",
-            r.medication_name ?? r.medication_id ?? "—",
+            r.cabinetId ?? "HMS",
+            <Time key="occurred" seconds={r.occurredAt} />,
+            r.eventType,
+            r.username ?? r.userId ?? "—",
+            r.medicationName ?? r.medicationId ?? "—",
             r.quantity ?? "—",
-            r.order_id ?? "—",
+            r.orderId ?? "—",
             r.source === "ADC_EVENT"
               ? "ADC event"
               : `HMS action (${r.outcome})`,
-            <Time key="received" seconds={r.received_at} />,
+            <Time key="received" seconds={r.receivedAt} />,
           ],
         }))}
       />

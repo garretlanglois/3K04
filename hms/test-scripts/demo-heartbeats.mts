@@ -6,12 +6,20 @@
  * cabinet from scripts/seed-demo-db.ts and sends a HEARTBEAT every T_HB
  * through the proxy. Stop it (Ctrl+C) to watch them go Offline.
  *
+ * To drop one ADC's connection while the rest stay Online, type into this
+ * terminal (or the `npm run demo` terminal):
+ *   drop ADC-ICU-01      stop its heartbeats; it shows Offline after ~30 s
+ *   restore ADC-ICU-01   start them again; it shows Online straight away
+ *   fault ADC-ICU-01     send a critical DRAWER_OPEN_TIMEOUT alarm from it
+ *   list                 show which ADCs are sending
+ *
  * Usage: npm run demo-heartbeats
  *   --cabinets  comma-separated cabinet IDs (default: the Online demo ADCs)
  *   --interval  seconds between heartbeats (default 10, the T_HB)
  *   --endpoint  proxy ROUTER address (default tcp://localhost:5555)
  */
 
+import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 import { Dealer } from "zeromq";
 
@@ -40,6 +48,10 @@ const intervalMs = Number(values.interval) * 1000;
 // Message IDs must never repeat, including across runs.
 const runId = Date.now().toString(36);
 let count = 0;
+// Messages sent, so every message ID is new.
+let sent = 0;
+// ADCs whose connection has been dropped with the "drop" command.
+const dropped = new Set<string>();
 
 const sockets = cabinetIds.map((cabinetId) => {
   // The HMS knows each ADC by this ID, so it must be the cabinet ID.
@@ -59,19 +71,30 @@ const sockets = cabinetIds.map((cabinetId) => {
   return { cabinetId, socket };
 });
 
+// Sends one message from an ADC.
+function send(
+  socket: Dealer,
+  cabinetId: string,
+  type: string,
+  payload?: object,
+): Promise<void> {
+  return socket.send(
+    JSON.stringify({
+      message_id: `${cabinetId}-${type}-${runId}-${++sent}`,
+      protocol_version: 1,
+      occurred_at: Math.floor(Date.now() / 1000),
+      message_type: type,
+      payload,
+    }),
+  );
+}
+
 async function beat(): Promise<void> {
   count++;
   await Promise.all(
-    sockets.map(({ cabinetId, socket }) =>
-      socket.send(
-        JSON.stringify({
-          message_id: `${cabinetId}-HB-${runId}-${count}`,
-          protocol_version: 1,
-          occurred_at: Math.floor(Date.now() / 1000),
-          message_type: "HEARTBEAT",
-        }),
-      ),
-    ),
+    sockets
+      .filter(({ cabinetId }) => !dropped.has(cabinetId))
+      .map(({ cabinetId, socket }) => send(socket, cabinetId, "HEARTBEAT")),
   );
 }
 
@@ -80,6 +103,36 @@ console.log(
 );
 await beat();
 const timer = setInterval(() => void beat(), intervalMs);
+
+// Commands typed into the terminal.
+createInterface({ input: process.stdin }).on("line", (line) => {
+  const [command, cabinetId] = line.trim().split(/\s+/);
+  const known = cabinetIds.includes(cabinetId);
+  if (command === "drop" && known) {
+    dropped.add(cabinetId);
+    console.log(`Dropped ${cabinetId}. It shows Offline after about 30 s.`);
+  } else if (command === "restore" && known) {
+    dropped.delete(cabinetId);
+    void beat();
+    console.log(`Restored ${cabinetId}.`);
+  } else if (command === "fault" && known) {
+    const { socket } = sockets.find((s) => s.cabinetId === cabinetId)!;
+    void send(socket, cabinetId, "ALARM", {
+      alarm_id: `${cabinetId}-FAULT-${runId}-${sent + 1}`,
+      type: "DRAWER_OPEN_TIMEOUT",
+      severity: "CRITICAL",
+    });
+    console.log(`Sent a critical alarm from ${cabinetId}.`);
+  } else if (command === "list") {
+    for (const id of cabinetIds) {
+      console.log(`${id}: ${dropped.has(id) ? "dropped" : "sending"}`);
+    }
+  } else if (command) {
+    console.log(
+      `Commands: drop <ADC>, restore <ADC>, fault <ADC>, list. ADCs: ${cabinetIds.join(", ")}`,
+    );
+  }
+});
 
 process.on("SIGINT", () => {
   clearInterval(timer);

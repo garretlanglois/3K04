@@ -12,7 +12,6 @@
 import { Database, open } from "sqlite";
 import sqlite3 from "sqlite3";
 import { config } from "../conf/config";
-import type { HistoryFilterOptions, HistoryRecord } from "./history/history";
 import type { HistoryFilters } from "./history/historyFilters";
 
 // Applied on every connection, before any transaction starts.
@@ -1353,13 +1352,40 @@ export async function selectActiveAlarms(): Promise<ActiveAlarmRow[]> {
 // the read-only connection
 // =====================================================================
 
+// One stored ADC event (source ADC_EVENT, from event_records) or HMS
+// action (HMS_ACTION, from user_action_logs).
+export type HistoryRow = {
+  source: "ADC_EVENT" | "HMS_ACTION";
+  record_id: number;
+  cabinet_id: string | null;
+  ward_id: string | null;
+  user_id: string | null;
+  username: string | null;
+  medication_id: string | null;
+  medication_name: string | null;
+  order_id: string | null;
+  event_type: string;
+  quantity: number | null;
+  outcome: string | null;
+  occurred_at: number;
+  received_at: number;
+  details_json: string;
+};
+
+export type HistoryOptionRows = {
+  cabinets: { cabinet_id: string; ward_id: string }[];
+  users: { user_id: string; username: string }[];
+  medications: { medication_id: string; name: string }[];
+  eventTypes: string[];
+};
+
 // Stored ADC events and HMS action records matching the filters, sorted by
 // cabinet and then time (HMS actions with no cabinet last), at most limit.
 export function selectHistory(
   filters: HistoryFilters,
   limit: number,
   timeoutMs: number,
-): Promise<HistoryRecord[]> {
+): Promise<HistoryRow[]> {
   const params: Record<string, string | number> = {
     $from: filters.from,
     $to: filters.to,
@@ -1439,16 +1465,13 @@ export function selectHistory(
     ORDER BY cabinet_id IS NULL, cabinet_id, occurred_at, source, record_id
     LIMIT $limit`;
 
-  return runWithTimeout(
-    (db) => db.all<HistoryRecord[]>(sql, params),
-    timeoutMs,
-  );
+  return runWithTimeout((db) => db.all<HistoryRow[]>(sql, params), timeoutMs);
 }
 
 // The values offered in the history search's filter lists.
 export function selectHistoryFilterOptions(
   timeoutMs: number,
-): Promise<HistoryFilterOptions> {
+): Promise<HistoryOptionRows> {
   return runWithTimeout(async (db) => {
     const [cabinets, users, medications, types] = await Promise.all([
       db.all("SELECT cabinet_id, ward_id FROM cabinets ORDER BY cabinet_id"),
