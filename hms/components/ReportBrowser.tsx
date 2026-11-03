@@ -20,8 +20,8 @@ import {
 } from "@/components/QueryParts";
 import { Button } from "@/components/ui/button";
 import { REPORT_FAULT_DAYS } from "@/conf/constants";
-import type { HistoryFilterOptions } from "@/lib/history";
-import type { InventoryReport } from "@/lib/reports";
+import type { HistoryFilterOptions } from "@/lib/history/history";
+import type { InventoryReport } from "@/lib/history/reports";
 
 type Props = {
   // null when the cabinet list couldn't be loaded.

@@ -20,10 +20,10 @@ export async function register() {
   await getDb();
 
   // Test accounts for demonstrating the project, if turned on.
-  const { ensureDemoAccounts } = await import("./lib/demoAccounts");
+  const { ensureDemoAccounts } = await import("./lib/accounts/demoAccounts");
   await ensureDemoAccounts();
 
   // Connects to the ZeroMQ proxy to talk to the ADCs.
-  const { startAdcLink } = await import("./lib/adcLink");
+  const { startAdcLink } = await import("./lib/adc/adcLink");
   startAdcLink();
 }

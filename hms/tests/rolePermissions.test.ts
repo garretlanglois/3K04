@@ -23,7 +23,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Database } from "sqlite";
-import type { SessionUser } from "../lib/auth";
+import type { SessionUser } from "../lib/accounts/auth";
 import { FUNCTIONS, ROLES, roleCan, type FunctionCode } from "../conf/roles";
 
 let tempDir: string;
@@ -44,15 +44,14 @@ beforeAll(async () => {
   process.env.DB_FILE = path.join(tempDir, "hms-roles-test.db");
 
   const dbModule = await import("../lib/db");
-  const auth = await import("../lib/auth");
-  const registry = await import("../lib/registry");
-  const accounts = await import("../lib/accounts");
-  const cabinets = await import("../lib/cabinets");
-  const history = await import("../lib/history");
+  const auth = await import("../lib/accounts/auth");
+  const registry = await import("../lib/adc/registry");
+  const accounts = await import("../lib/accounts/accounts");
+  const cabinets = await import("../lib/dashboard/cabinets");
   const { GET: historyGet } = await import("../app/api/history/route");
   const { GET: reportsGet } = await import("../app/api/reports/route");
   closeDb = dbModule.closeDb;
-  closeHistoryDb = history.closeHistoryDb;
+  closeHistoryDb = dbModule.closeHistoryDb;
   db = await dbModule.getDb();
 
   users = new Map();

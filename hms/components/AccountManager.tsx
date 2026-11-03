@@ -13,7 +13,7 @@ import { createAccountAction, updateAccountAction } from "@/app/admin/actions";
 import { DataTable, inputClass, Select } from "@/components/QueryParts";
 import { Button } from "@/components/ui/button";
 import { ROLES } from "@/conf/roles";
-import type { Account } from "@/lib/accounts";
+import type { Account } from "@/lib/accounts/accounts";
 
 export function AccountManager({ accounts }: { accounts: Account[] }) {
   const [message, create, pending] = useActionState(createAccountAction, "");

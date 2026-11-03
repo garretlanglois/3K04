@@ -25,7 +25,7 @@ const T_HMS_SESSION = 5 * 60;
 
 let tempDir: string;
 let db: Database;
-let auth: typeof import("../lib/auth");
+let auth: typeof import("../lib/accounts/auth");
 let closeDb: () => Promise<void>;
 let userId: string;
 
@@ -37,7 +37,7 @@ beforeAll(async () => {
   process.env.DB_FILE = path.join(tempDir, "hms-login-test.db");
 
   const dbModule = await import("../lib/db");
-  auth = await import("../lib/auth");
+  auth = await import("../lib/accounts/auth");
   closeDb = dbModule.closeDb;
   db = await dbModule.getDb();
 

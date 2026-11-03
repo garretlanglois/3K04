@@ -8,8 +8,8 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { AccountManager } from "@/components/AccountManager";
-import { listAccounts } from "@/lib/accounts";
-import { checkAccess } from "@/lib/checkAccess";
+import { listAccounts } from "@/lib/accounts/accounts";
+import { checkAccess } from "@/lib/accounts/checkAccess";
 
 export default function AdministrationPage() {
   return (

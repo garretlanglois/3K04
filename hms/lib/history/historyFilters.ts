@@ -6,7 +6,7 @@
  * so an invalid search is stopped before it reaches the database.
  */
 
-import { HISTORY_MAX_RANGE_DAYS } from "../conf/constants";
+import { HISTORY_MAX_RANGE_DAYS } from "../../conf/constants";
 
 export type HistoryFilters = {
   // Unix seconds. from is inclusive, to is exclusive.

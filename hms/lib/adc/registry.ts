@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-10-31
+ * Last modified: 2026-11-02
  * Purpose: The ADC registry (HMS-FR-017). IT Admins register, move and
  * retire ADCs here. Adding or replacing an ADC needs only these registry
  * edits, with no code change or restart (HMS-NFR-010): incoming messages
@@ -11,11 +11,22 @@
  * refused and logged as ACCESS_DENIED.
  */
 
-import { roleCan } from "../conf/roles";
+import { roleCan } from "../../conf/roles";
 import { nowSeconds } from "./adcProtocol";
-import { logAction, type SessionUser } from "./auth";
-import { getDb, withTransaction } from "./db";
-import { requirePermission } from "./permissions";
+import type { SessionUser } from "../accounts/auth";
+import {
+  findCabinet,
+  findWard,
+  findWardByName,
+  insertCabinet,
+  insertWard,
+  logAction,
+  selectRegistry,
+  setCabinetRetired,
+  setCabinetWard,
+  withTransaction,
+} from "../db";
+import { requirePermission } from "../accounts/permissions";
 
 export type RegistryCabinet = {
   cabinetId: string;
@@ -33,7 +44,7 @@ export type Ward = { wardId: string; name: string };
 export class RegistryError extends Error {}
 
 // Raised when a role other than IT Admin tries an edit.
-export { AccessDeniedError } from "./permissions";
+export { AccessDeniedError } from "../accounts/permissions";
 
 // Cabinet IDs are also the ADCs' ZeroMQ routing IDs, so keep them plain.
 const CABINET_ID = /^[A-Za-z0-9._-]{1,64}$/;
@@ -52,25 +63,7 @@ export async function getRegistry(): Promise<{
   cabinets: RegistryCabinet[];
   wards: Ward[];
 }> {
-  const db = await getDb();
-  const cabinets = await db.all<
-    {
-      cabinet_id: string;
-      ward_id: string;
-      ward_name: string;
-      is_active: 0 | 1;
-      registered_at: number;
-      retired_at: number | null;
-    }[]
-  >(
-    `SELECT c.cabinet_id, c.ward_id, w.name AS ward_name, c.is_active,
-            c.registered_at, c.retired_at
-     FROM cabinets c JOIN wards w ON w.ward_id = c.ward_id
-     ORDER BY c.is_active DESC, c.cabinet_id`,
-  );
-  const wards = await db.all<{ ward_id: string; name: string }[]>(
-    "SELECT ward_id, name FROM wards ORDER BY name",
-  );
+  const { cabinets, wards } = await selectRegistry();
   return {
     cabinets: cabinets.map((c) => ({
       cabinetId: c.cabinet_id,
@@ -100,10 +93,7 @@ export async function registerCabinet(
   }
 
   await withTransaction(async (db) => {
-    const existing = await db.get<{ is_active: 0 | 1 }>(
-      "SELECT is_active FROM cabinets WHERE cabinet_id = ? COLLATE NOCASE",
-      cabinetId,
-    );
+    const existing = await findCabinet(cabinetId, true);
     if (existing) {
       throw new RegistryError(
         existing.is_active
@@ -113,15 +103,7 @@ export async function registerCabinet(
     }
 
     const ward = await resolveWard(db, input, now, user);
-    await db.run(
-      `INSERT INTO cabinets
-         (cabinet_id, ward_id, is_active, registered_at, credential_ref)
-       VALUES (?, ?, 1, ?, ?)`,
-      cabinetId,
-      ward.wardId,
-      now,
-      NO_CREDENTIAL,
-    );
+    await insertCabinet(db, cabinetId, ward.wardId, NO_CREDENTIAL, now);
     await logAction(db, {
       userId: user.userId,
       cabinetId,
@@ -144,15 +126,11 @@ export async function changeCabinetWard(
   await requireEditor(user, input.cabinetId, now);
 
   await withTransaction(async (db) => {
-    const cabinet = await requireActive(db, input.cabinetId);
+    const cabinet = await requireActive(input.cabinetId);
     const ward = await resolveWard(db, input, now, user);
     if (ward.wardId === cabinet.ward_id) return;
 
-    await db.run(
-      "UPDATE cabinets SET ward_id = ? WHERE cabinet_id = ?",
-      ward.wardId,
-      input.cabinetId,
-    );
+    await setCabinetWard(db, input.cabinetId, ward.wardId);
     await logAction(db, {
       userId: user.userId,
       cabinetId: input.cabinetId,
@@ -176,12 +154,8 @@ export async function retireCabinet(
   await requireEditor(user, cabinetId, now);
 
   await withTransaction(async (db) => {
-    await requireActive(db, cabinetId);
-    await db.run(
-      "UPDATE cabinets SET is_active = 0, retired_at = ? WHERE cabinet_id = ?",
-      now,
-      cabinetId,
-    );
+    await requireActive(cabinetId);
+    await setCabinetRetired(db, cabinetId, now);
     await logAction(db, {
       userId: user.userId,
       cabinetId,
@@ -210,14 +184,8 @@ function requireEditor(
 
 type Db = Parameters<Parameters<typeof withTransaction>[0]>[0];
 
-async function requireActive(
-  db: Db,
-  cabinetId: string,
-): Promise<{ ward_id: string }> {
-  const cabinet = await db.get<{ ward_id: string; is_active: 0 | 1 }>(
-    "SELECT ward_id, is_active FROM cabinets WHERE cabinet_id = ?",
-    cabinetId,
-  );
+async function requireActive(cabinetId: string): Promise<{ ward_id: string }> {
+  const cabinet = await findCabinet(cabinetId);
   if (!cabinet) throw new RegistryError(`${cabinetId} isn't registered.`);
   if (!cabinet.is_active) {
     throw new RegistryError(`${cabinetId} has been retired.`);
@@ -238,18 +206,11 @@ async function resolveWard(
     if (newName.length > 64) {
       throw new RegistryError("Ward names must be 64 characters or fewer.");
     }
-    const existing = await db.get<{ ward_id: string; name: string }>(
-      "SELECT ward_id, name FROM wards WHERE name = ? COLLATE NOCASE",
-      newName,
-    );
+    const existing = await findWardByName(newName);
     if (existing) return { wardId: existing.ward_id, name: existing.name };
 
-    const wardId = await uniqueWardId(db, newName);
-    await db.run(
-      "INSERT INTO wards (ward_id, name) VALUES (?, ?)",
-      wardId,
-      newName,
-    );
+    const wardId = await uniqueWardId(newName);
+    await insertWard(db, wardId, newName);
     await logAction(db, {
       userId: user.userId,
       action: "WARD_CREATED",
@@ -262,18 +223,13 @@ async function resolveWard(
     return { wardId, name: newName };
   }
 
-  const ward = input.wardId
-    ? await db.get<{ ward_id: string; name: string }>(
-        "SELECT ward_id, name FROM wards WHERE ward_id = ?",
-        input.wardId,
-      )
-    : undefined;
+  const ward = input.wardId ? await findWard(input.wardId) : undefined;
   if (!ward) throw new RegistryError("Choose a ward or enter a new ward name.");
   return { wardId: ward.ward_id, name: ward.name };
 }
 
 // "Ward 4B" -> "WARD-4B", with a number added if that ID is taken.
-async function uniqueWardId(db: Db, name: string): Promise<string> {
+async function uniqueWardId(name: string): Promise<string> {
   const base =
     name
       .toUpperCase()
@@ -282,8 +238,6 @@ async function uniqueWardId(db: Db, name: string): Promise<string> {
       .slice(0, 32) || "WARD";
   for (let n = 1; ; n++) {
     const wardId = n === 1 ? base : `${base}-${n}`;
-    if (!(await db.get("SELECT 1 FROM wards WHERE ward_id = ?", wardId))) {
-      return wardId;
-    }
+    if (!(await findWard(wardId))) return wardId;
   }
 }

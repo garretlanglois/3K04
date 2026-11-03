@@ -9,7 +9,7 @@
  */
 
 import type { ReactNode } from "react";
-import type { FunctionCode } from "../conf/roles";
+import type { FunctionCode } from "../../conf/roles";
 import { AccessDeniedError, requirePermission } from "./permissions";
 import { requireUser } from "./session";
 

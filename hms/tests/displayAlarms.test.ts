@@ -19,7 +19,7 @@
  *   severe first (see HMS-NFR-003)."
  *
  * Fake ADCs send ALARM messages through a ZeroMQ proxy to the HMS. The test
- * reads the active alarm list the dashboard shows (lib/alarms.ts). The
+ * reads the active alarm list the dashboard shows (lib/dashboard/alarms.ts). The
  * dashboard reloads that list every DASHBOARD_REFRESH_MS, so an alarm is
  * on screen within the time to store it plus one reload, which must be
  * within T_ALARM. Uses its own proxy and a temporary database file.
@@ -42,7 +42,7 @@ let tempDir: string;
 let proxy: Proxy;
 let proxyRun: Promise<void>;
 let db: Database;
-let alarms: typeof import("../lib/alarms");
+let alarms: typeof import("../lib/dashboard/alarms");
 let stopAdcLink: () => Promise<void>;
 let closeDb: () => Promise<void>;
 const sockets: Dealer[] = [];
@@ -66,8 +66,8 @@ beforeAll(async () => {
   process.env.ZMQ_PROXY_ENDPOINT = proxy.backEnd.lastEndpoint!;
 
   const dbModule = await import("../lib/db");
-  const linkModule = await import("../lib/adcLink");
-  alarms = await import("../lib/alarms");
+  const linkModule = await import("../lib/adc/adcLink");
+  alarms = await import("../lib/dashboard/alarms");
   closeDb = dbModule.closeDb;
   stopAdcLink = linkModule.stopAdcLink;
 

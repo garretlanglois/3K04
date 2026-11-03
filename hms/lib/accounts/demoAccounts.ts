@@ -7,10 +7,10 @@
  * HMS_DEMO_ACCOUNTS=false) for anything other than a demo.
  */
 
-import { config } from "../conf/config";
-import { nowSeconds } from "./adcProtocol";
+import { config } from "../../conf/config";
+import { nowSeconds } from "../adc/adcProtocol";
 import { createUser } from "./auth";
-import { getDb } from "./db";
+import { findUserByUsername, setPasswordHash } from "../db";
 import { hashPassword, verifyPassword } from "./password";
 
 export type DemoAccount = {
@@ -78,21 +78,16 @@ export function getDemoAccounts(): DemoAccount[] {
 // demos are off.
 export async function ensureDemoAccounts(): Promise<void> {
   if (!config.demoAccounts) return;
-  const db = await getDb();
   for (const account of DEMO_ACCOUNTS) {
-    const existing = await db.get<{ user_id: string; password_hash: string }>(
-      "SELECT user_id, password_hash FROM users WHERE username = ? COLLATE NOCASE",
-      account.username,
-    );
+    const existing = await findUserByUsername(account.username);
     if (!existing) {
       await createUser(account);
       console.log(`[demo] created ${account.username} (${account.role})`);
     } else if (!verifyPassword(account.password, existing.password_hash)) {
-      await db.run(
-        "UPDATE users SET password_hash = ?, updated_at = ? WHERE user_id = ?",
+      await setPasswordHash(
+        existing.user_id,
         hashPassword(account.password),
         nowSeconds(),
-        existing.user_id,
       );
       console.log(`[demo] reset the password of ${account.username}`);
     }

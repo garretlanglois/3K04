@@ -18,7 +18,7 @@
  *   DB_FILE=demo.db npm run dev:all
  *   npm run demo-heartbeats               keeps the Online ADCs Online
  *
- * The demo accounts from lib/demoAccounts.ts are created with their usual
+ * The demo accounts from lib/accounts/demoAccounts.ts are created with their usual
  * passwords. The other staff accounts get random passwords that aren't
  * shown, since they exist only as the people in the history.
  */
@@ -329,10 +329,10 @@ async function main(): Promise<number> {
 
   // The app reads DB_FILE when its config loads, so set it first.
   process.env.DB_FILE = dbFile;
-  const { closeDb, withTransaction } = await import("../lib/db");
-  const { createUser, logAction } = await import("../lib/auth");
-  const { DEMO_ACCOUNTS } = await import("../lib/demoAccounts");
-  const { nowSeconds } = await import("../lib/adcProtocol");
+  const { closeDb, logAction, withTransaction } = await import("../lib/db");
+  const { createUser } = await import("../lib/accounts/auth");
+  const { DEMO_ACCOUNTS } = await import("../lib/accounts/demoAccounts");
+  const { nowSeconds } = await import("../lib/adc/adcProtocol");
 
   const now = nowSeconds();
   const setupAt = now - 61 * DAY;
@@ -372,7 +372,7 @@ async function main(): Promise<number> {
 type SeedContext = {
   now: number;
   userId: (username: string) => string;
-  logAction: typeof import("../lib/auth").logAction;
+  logAction: typeof import("../lib/db").logAction;
 };
 
 // Everything except the accounts, in one transaction.

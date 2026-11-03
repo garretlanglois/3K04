@@ -7,8 +7,8 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { LoginForm } from "@/components/LoginForm";
-import { getDemoAccounts } from "@/lib/demoAccounts";
-import { getCurrentUser, LOCKED_MESSAGE } from "@/lib/session";
+import { getDemoAccounts } from "@/lib/accounts/demoAccounts";
+import { getCurrentUser, LOCKED_MESSAGE } from "@/lib/accounts/session";
 
 export default function LoginPage({ searchParams }: PageProps<"/login">) {
   return (

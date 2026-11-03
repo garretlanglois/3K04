@@ -9,7 +9,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { SESSION_COOKIE, T_HMS_SESSION_SECONDS } from "../conf/constants";
+import { SESSION_COOKIE, T_HMS_SESSION_SECONDS } from "../../conf/constants";
 import { getSessionUser, type SessionUser } from "./auth";
 
 export { SESSION_COOKIE };

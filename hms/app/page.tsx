@@ -15,10 +15,14 @@ import {
   getCabinetOverview,
   type CabinetOverview,
   type ConnectionState,
-} from "@/lib/cabinets";
-import { requireUser } from "@/lib/session";
-import { checkDatabase, getProxyStatus } from "@/lib/systemStatus";
-import { getActiveAlarms, type ActiveAlarm, type Severity } from "@/lib/alarms";
+} from "@/lib/dashboard/cabinets";
+import { requireUser } from "@/lib/accounts/session";
+import { checkDatabase, getProxyStatus } from "@/lib/dashboard/systemStatus";
+import {
+  getActiveAlarms,
+  type ActiveAlarm,
+  type Severity,
+} from "@/lib/dashboard/alarms";
 
 export default function DashboardPage() {
   return (

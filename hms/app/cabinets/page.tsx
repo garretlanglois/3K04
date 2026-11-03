@@ -8,8 +8,8 @@
 
 import { Suspense } from "react";
 import { CabinetRegistry } from "@/components/CabinetRegistry";
-import { canEditRegistry, getRegistry } from "@/lib/registry";
-import { requireUser } from "@/lib/session";
+import { canEditRegistry, getRegistry } from "@/lib/adc/registry";
+import { requireUser } from "@/lib/accounts/session";
 
 export default function CabinetsPage() {
   return (

@@ -17,7 +17,7 @@ import {
   type RegistryActionState,
 } from "@/app/cabinets/actions";
 import { Button } from "@/components/ui/button";
-import type { RegistryCabinet, Ward } from "@/lib/registry";
+import type { RegistryCabinet, Ward } from "@/lib/adc/registry";
 
 const NEW_WARD = "__new__";
 // round counts submissions. React resets a form's fields after each

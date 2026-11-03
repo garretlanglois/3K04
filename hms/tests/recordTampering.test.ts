@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-10-31
+ * Last modified: 2026-11-02
  * GitHub issue: #45 [HMS-NFR-017] Evidence of Record Tampering
  *   https://github.com/garretlanglois/3K04/issues/45
  * Purpose: Verifies HMS-NFR-017: "No function on the HMS shall be able to
@@ -32,8 +32,8 @@ import type { Database } from "sqlite";
 let tempDir: string;
 let db: Database;
 let PROTECTED_TABLES: readonly string[];
-let history: typeof import("../lib/history");
-let ingest: typeof import("../lib/adcIngest");
+let dbModule: typeof import("../lib/db");
+let ingest: typeof import("../lib/adc/adcIngest");
 let closeDb: () => Promise<void>;
 
 const now = Math.floor(Date.now() / 1000);
@@ -42,10 +42,9 @@ beforeAll(async () => {
   tempDir = mkdtempSync(path.join(tmpdir(), "hms-tamper-test-"));
   process.env.DB_FILE = path.join(tempDir, "hms-tamper-test.db");
 
-  const dbModule = await import("../lib/db");
-  const auth = await import("../lib/auth");
-  history = await import("../lib/history");
-  ingest = await import("../lib/adcIngest");
+  dbModule = await import("../lib/db");
+  const auth = await import("../lib/accounts/auth");
+  ingest = await import("../lib/adc/adcIngest");
   closeDb = dbModule.closeDb;
   PROTECTED_TABLES = dbModule.PROTECTED_TABLES;
   db = await dbModule.getDb();
@@ -93,7 +92,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await history?.closeHistoryDb();
+  await dbModule?.closeHistoryDb();
   await closeDb?.();
   rmSync(tempDir, { recursive: true, force: true });
 });
@@ -167,7 +166,7 @@ describe("#45 HMS-NFR-017: stored events and action logs can't be edited or dele
   });
 
   test("the history connection can't write at all", async () => {
-    const historyDb = await history.getHistoryDb();
+    const historyDb = await dbModule.getHistoryDb();
     for (const table of PROTECTED_TABLES) {
       await expect(historyDb.run(`DELETE FROM ${table}`)).rejects.toThrow(
         /readonly|read-only|attempt to write/i,

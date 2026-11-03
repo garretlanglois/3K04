@@ -1,6 +1,6 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-10-31
+ * Last modified: 2026-11-02
  * GitHub issues:
  *   #9  [HMS-FR-005] Retrieve Records
  *       https://github.com/garretlanglois/3K04/issues/9
@@ -26,7 +26,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Database } from "sqlite";
 import { HISTORY_MAX_RECORDS } from "../conf/constants";
-import type { HistoryRecord, HistoryResult } from "../lib/history";
+import type { HistoryRecord, HistoryResult } from "../lib/history/history";
 
 const DAY = 24 * 60 * 60;
 const CABINETS = Array.from(
@@ -57,8 +57,9 @@ let db: Database;
 let seeded: SeededRecord[] = [];
 
 let GET: (request: Request) => Promise<Response>;
-let history: typeof import("../lib/history");
-let ingest: typeof import("../lib/adcIngest");
+let history: typeof import("../lib/history/history");
+let dbModule: typeof import("../lib/db");
+let ingest: typeof import("../lib/adc/adcIngest");
 let closeDb: () => Promise<void>;
 // Session cookie for a signed-in pharmacist; searches need one.
 let sessionCookie: string;
@@ -68,9 +69,9 @@ beforeAll(async () => {
   // config.ts reads this when the HMS modules are first imported.
   process.env.DB_FILE = path.join(tempDir, "hms-history-test.db");
 
-  const dbModule = await import("../lib/db");
-  history = await import("../lib/history");
-  ingest = await import("../lib/adcIngest");
+  dbModule = await import("../lib/db");
+  history = await import("../lib/history/history");
+  ingest = await import("../lib/adc/adcIngest");
   ({ GET } = await import("../app/api/history/route"));
   closeDb = dbModule.closeDb;
 
@@ -78,7 +79,7 @@ beforeAll(async () => {
   await seedRegistry();
   seeded = await seedHistory();
 
-  const auth = await import("../lib/auth");
+  const auth = await import("../lib/accounts/auth");
   await auth.createUser({
     username: "pharmacist",
     password: "Test-Pharmacist-Password",
@@ -90,7 +91,7 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
-  await history?.closeHistoryDb();
+  await dbModule?.closeHistoryDb();
   await closeDb?.();
   rmSync(tempDir, { recursive: true, force: true });
 });
@@ -359,7 +360,7 @@ describe("#9 HMS-FR-005: Retrieve Records", () => {
 describe("#9 and #60: invalid date range", () => {
   test("an end date before the start date shows an error and the database is not queried", async () => {
     // Watch every SQL statement the history connection runs.
-    const historyDb = await history.getHistoryDb();
+    const historyDb = await dbModule.getHistoryDb();
     const statements: string[] = [];
     const listener = (sql: string) => statements.push(sql);
     historyDb.getDatabaseInstance().on("trace", listener);
@@ -444,7 +445,7 @@ describe("#60 US-HMS-04: Centralized historical log viewing", () => {
     // A broad search sorts every record, so a 0 ms limit stops it.
     await expect(
       history.searchHistory({ from: start, to: end }, { timeoutMs: 0 }),
-    ).rejects.toThrow(history.HistoryUnavailableError);
+    ).rejects.toThrow(dbModule.HistoryUnavailableError);
 
     // The connection still works for the next search.
     const { status } = await search({
@@ -457,7 +458,7 @@ describe("#60 US-HMS-04: Centralized historical log viewing", () => {
 
   test("a database disconnect returns a system error, and retrying works", async () => {
     // Drop the connection out from under the search.
-    await (await history.getHistoryDb()).close();
+    await (await dbModule.getHistoryDb()).close();
 
     const failed = await search({ from: start, to: end, cabinetId: "ADC-02" });
     expect(failed.status).toBe(503);

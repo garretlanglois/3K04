@@ -1,15 +1,20 @@
 /**
  * Author: Garret Langlois
- * Last modified: 2026-10-31
+ * Last modified: 2026-11-02
  * Purpose: Enforces role permissions (HMS-FR-008). Which roles may use each
  * function is set in conf/roles.ts. A refused attempt is logged as
  * ACCESS_DENIED and the user gets a plain access-denied message.
  */
 
-import { FUNCTIONS, roleCan, roleName, type FunctionCode } from "../conf/roles";
-import { nowSeconds } from "./adcProtocol";
-import { logAction, type SessionUser } from "./auth";
-import { withTransaction } from "./db";
+import {
+  FUNCTIONS,
+  roleCan,
+  roleName,
+  type FunctionCode,
+} from "../../conf/roles";
+import { nowSeconds } from "../adc/adcProtocol";
+import type { SessionUser } from "./auth";
+import { logAction, withTransaction } from "../db";
 
 // The user's role may not use the function they tried.
 export class AccessDeniedError extends Error {}
