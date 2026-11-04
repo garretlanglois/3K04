@@ -6,8 +6,8 @@
  * cabinet from scripts/seed-demo-db.ts and sends a HEARTBEAT every T_HB
  * through the proxy. Stop it (Ctrl+C) to watch them go Offline.
  *
- * To drop one ADC's connection while the rest stay Online, type into this
- * terminal (or the `npm run demo` terminal):
+ * In this terminal (or the `npm run demo` terminal), try:
+ *   dispense ADC-ICU-01  report one completed dispense in History
  *   drop ADC-ICU-01      stop its heartbeats; it shows Offline after ~30 s
  *   restore ADC-ICU-01   start them again; it shows Online straight away
  *   fault ADC-ICU-01     send a critical DRAWER_OPEN_TIMEOUT alarm from it
@@ -71,6 +71,7 @@ const sockets = cabinetIds.map((cabinetId) => {
   (async () => {
     try {
       for await (const [reply] of socket) {
+        if (dropped.has(cabinetId)) continue;
         const message = JSON.parse(reply.toString());
         if (message.message_type === "NACK") {
           console.error(`${cabinetId}: ${reply.toString()}`);
@@ -124,21 +125,37 @@ console.log(
 );
 await beat();
 const timer = setInterval(() => void beat(), intervalMs);
+console.log('Type "help" for demo commands.');
 
 // Commands typed into the terminal.
-createInterface({ input: process.stdin }).on("line", (line) => {
+async function runCommand(line: string): Promise<void> {
   const [command, cabinetId] = line.trim().split(/\s+/);
-  const known = cabinetIds.includes(cabinetId);
-  if (command === "drop" && known) {
+  const cabinet = sockets.find((entry) => entry.cabinetId === cabinetId);
+  if (
+    (command === "dispense" || command === "fault") &&
+    dropped.has(cabinetId)
+  ) {
+    console.log(`Run restore ${cabinetId} before sending cabinet events.`);
+  } else if (command === "dispense" && cabinet) {
+    await send(cabinet.socket, cabinetId, "EVENT", {
+      records: [
+        {
+          event_type: "DISPENSE_COMPLETED",
+          medication_id: "MED-ACET",
+          quantity: 1,
+        },
+      ],
+    });
+    console.log(`Sent a dispense event from ${cabinetId}.`);
+  } else if (command === "drop" && cabinet) {
     dropped.add(cabinetId);
     console.log(`Dropped ${cabinetId}. It shows Offline after about 30 s.`);
-  } else if (command === "restore" && known) {
+  } else if (command === "restore" && cabinet) {
     dropped.delete(cabinetId);
-    void beat();
+    await send(cabinet.socket, cabinetId, "HEARTBEAT");
     console.log(`Restored ${cabinetId}.`);
-  } else if (command === "fault" && known) {
-    const { socket } = sockets.find((s) => s.cabinetId === cabinetId)!;
-    void send(socket, cabinetId, "ALARM", {
+  } else if (command === "fault" && cabinet) {
+    await send(cabinet.socket, cabinetId, "ALARM", {
       alarm_id: `${cabinetId}-FAULT-${runId}-${sent + 1}`,
       type: "DRAWER_OPEN_TIMEOUT",
       severity: "CRITICAL",
@@ -150,9 +167,15 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     }
   } else if (command) {
     console.log(
-      `Commands: drop <ADC>, restore <ADC>, fault <ADC>, list. ADCs: ${cabinetIds.join(", ")}`,
+      `Commands: dispense <ADC>, drop <ADC>, restore <ADC>, fault <ADC>, list, help. ADCs: ${cabinetIds.join(", ")}`,
     );
   }
+}
+
+createInterface({ input: process.stdin }).on("line", (line) => {
+  void runCommand(line).catch((err) =>
+    console.error("Demo command failed:", err),
+  );
 });
 
 process.on("SIGINT", () => {
