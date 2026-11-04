@@ -14,15 +14,20 @@ export function AlarmTone({ active }: { active: boolean }) {
   useEffect(() => {
     if (!active) return;
     const audio = new AudioContext();
+    // resume() stays pending until the user interacts with the page, and
+    // rejects if we close the context first, so ignore that rejection.
+    const resume = () => {
+      if (audio.state === "suspended") audio.resume().catch(() => {});
+    };
     const beep = () => {
-      if (audio.state !== "running") return void audio.resume();
+      if (audio.state !== "running") return resume();
       const tone = audio.createOscillator();
       tone.frequency.value = 880;
       tone.connect(audio.destination);
       tone.start();
       tone.stop(audio.currentTime + 0.4);
     };
-    const unlock = () => void audio.resume();
+    const unlock = resume;
     window.addEventListener("pointerdown", unlock);
     window.addEventListener("keydown", unlock);
     beep();
@@ -31,7 +36,7 @@ export function AlarmTone({ active }: { active: boolean }) {
       clearInterval(timer);
       window.removeEventListener("pointerdown", unlock);
       window.removeEventListener("keydown", unlock);
-      void audio.close();
+      audio.close().catch(() => {});
     };
   }, [active]);
   return null;
