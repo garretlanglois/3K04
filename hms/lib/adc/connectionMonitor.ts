@@ -22,6 +22,8 @@ import {
   type MonitoredCabinet,
 } from "../db";
 import { nowSeconds } from "./adcProtocol";
+
+// Crossing module boundary
 import { sendMessage } from "./adcLink";
 
 const OFFLINE_AFTER = N_MISS * T_HB_SECONDS;
