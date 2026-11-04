@@ -66,9 +66,16 @@ Open the [dashboard](http://localhost:3000) and sign in with a demo account from
 | Terminal command | What to look for |
 | --- | --- |
 | `dispense ADC-ICU-01` | Normal dispense. As a Pharmacist, search today’s **Reports & History → History** for `DISPENSE_COMPLETED` from this cabinet. |
-| `drop ADC-ICU-01` | Dropped connection. The dashboard shows **Offline** about 30 seconds after the last message. |
+| `drop ADC-ICU-01` | Dropped connection. The dashboard shows **Offline** about 30 seconds after the last message, with a critical `ADC_OFFLINE` under **Alarms**. |
 | `restore ADC-ICU-01` | Recovery. A heartbeat brings the cabinet back **Online** on the dashboard. |
 | `fault ADC-ICU-01` | Drawer fault. A critical `DRAWER_OPEN_TIMEOUT` appears under **Alarms**. A Nurse or Charge Nurse can acknowledge it. |
+| `doorajar ADC-ICU-01` | Door left open. A `DOOR_AJAR` warning appears under **Alarms**. |
+| `tamper ADC-ICU-01` | Tampering. A critical `TAMPER` alarm appears under **Alarms**. |
+| `badlogins ADC-ICU-01` | Failed badge scans. Three `AUTH_FAILED` events reach **History**, and a `REPEATED_FAILED_LOGIN` warning appears under **Alarms**. |
+| `lowstock ADC-ICU-01` | Low stock. The cabinet reports one medication at half its PAR_MIN, so the HMS raises `LOW_STOCK`, and the cabinet appears on the Pharmacy Technician's restock list. |
+| `restock ADC-ICU-01` | Restock. The cabinet's low drawers are refilled and their `LOW_STOCK` alarms clear. |
+| `misseddose ADC-ICU-01` | Missed dose. Adds a dose order for this cabinet that was due over 30 minutes ago and never dispensed. Within a second the HMS marks it missed and raises `MISSED_DOSE`. |
+| `clear ADC-ICU-01` | Alarm cleared. Every alarm sent from this cabinet by `fault`, `doorajar`, `tamper` or `badlogins` since the demo started is reported cleared. It leaves **Alarms** once it is also acknowledged. |
 | `blackout` | Network outage. Every cabinet stops sending. About 30 seconds later, each ward whose cabinets all went silent together (ICU and Emergency) shows one critical `NETWORK_OUTAGE` under **Alarms** instead of separate `ADC_OFFLINE` alarms. |
 | `restore all` | Network recovery. Every cabinet sends a heartbeat, comes back **Online**, and the outage alarms clear. |
 
