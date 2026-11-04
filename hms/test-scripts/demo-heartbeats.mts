@@ -11,6 +11,8 @@
  *   drop ADC-ICU-01      stop its heartbeats; it shows Offline after ~30 s
  *   restore ADC-ICU-01   start them again; it shows Online straight away
  *   fault ADC-ICU-01     send a critical DRAWER_OPEN_TIMEOUT alarm from it
+ *   blackout             drop every ADC to trigger the network alarm
+ *   restore all          start every dropped ADC sending again
  *   list                 show which ADCs are sending
  *
  * Usage: npm run demo-heartbeats
@@ -161,13 +163,20 @@ async function runCommand(line: string): Promise<void> {
       severity: "CRITICAL",
     });
     console.log(`Sent a critical alarm from ${cabinetId}.`);
+  } else if (command === "blackout") {
+    for (const id of cabinetIds) dropped.add(id);
+    console.log(`Dropped all ADCs. The network alarm fires after about 30 s.`);
+  } else if (command === "restore" && cabinetId === "all") {
+    dropped.clear();
+    await beat();
+    console.log(`Restored all ADCs.`);
   } else if (command === "list") {
     for (const id of cabinetIds) {
       console.log(`${id}: ${dropped.has(id) ? "dropped" : "sending"}`);
     }
   } else if (command) {
     console.log(
-      `Commands: dispense <ADC>, drop <ADC>, restore <ADC>, fault <ADC>, list, help. ADCs: ${cabinetIds.join(", ")}`,
+      `Commands: dispense <ADC>, drop <ADC>, restore <ADC>, fault <ADC>, blackout, restore all, list, help. ADCs: ${cabinetIds.join(", ")}`,
     );
   }
 }

@@ -69,6 +69,8 @@ Open the [dashboard](http://localhost:3000) and sign in with a demo account from
 | `drop ADC-ICU-01` | Dropped connection. The dashboard shows **Offline** about 30 seconds after the last message. |
 | `restore ADC-ICU-01` | Recovery. A heartbeat brings the cabinet back **Online** on the dashboard. |
 | `fault ADC-ICU-01` | Drawer fault. A critical `DRAWER_OPEN_TIMEOUT` appears under **Alarms**. A Nurse or Charge Nurse can acknowledge it. |
+| `blackout` | Network outage. Every cabinet stops sending. About 30 seconds later, each ward whose cabinets all went silent together (ICU and Emergency) shows one critical `NETWORK_OUTAGE` under **Alarms** instead of separate `ADC_OFFLINE` alarms. |
+| `restore all` | Network recovery. Every cabinet sends a heartbeat, comes back **Online**, and the outage alarms clear. |
 
 Type `list` for cabinet IDs and their heartbeat status, `help` for commands, or press `Ctrl+C` to stop.
 
