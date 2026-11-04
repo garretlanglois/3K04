@@ -83,10 +83,12 @@ class DispensingWindow:
         ttk.Label(drawer, textvariable=self.drawer_status).grid(row=0, column=0, columnspan=4, sticky='w', padx=4)
         self.open_button = self._button(drawer, 'Open drawer', self._open, 1, 0)
         self.close_button = self._button(drawer, 'Close / lock', self._close, 1, 1)
-        ttk.Label(drawer, text='Units actually removed').grid(row=2, column=0, columnspan=2, sticky='w', padx=4)
+        ttk.Label(drawer, text='Units actually removed').grid(row=2, column=0, sticky='w', padx=4)
         self.actual = tk.StringVar()
         self.actual_entry = ttk.Entry(drawer, textvariable=self.actual, width=8, font=('Segoe UI', 14))
-        self.actual_entry.grid(row=2, column=2, sticky='ew', padx=4)
+        self.actual_entry.grid(row=2, column=1, sticky='ew', padx=4)
+        ttk.Label(drawer, text='A sensor would verify this count on a physical cabinet.',
+                  wraplength=260).grid(row=2, column=2, sticky='w', padx=4)
         self.confirm_button = self._button(drawer, 'Confirm removal', self._confirm, 2, 3)
         ttk.Label(drawer, text='Open → remove the requested units → close → enter the actual count → confirm.').grid(
             row=3, column=0, columnspan=4, sticky='w', padx=4, pady=4)
@@ -134,7 +136,7 @@ class DispensingWindow:
 
     def _select(self, event=None):
         self._action(lambda: self.workflow.select(self.choices[self.medication.get()]),
-                     'Medication selected. Sign in to request access.')
+                     'Medication selected.')
         self.quantity.set('1')
         self.actual.set('')
 
@@ -185,6 +187,8 @@ class DispensingWindow:
         active = request is not None and request.status == 'ACTIVE'
         signed_in = data['user_id'] is not None
         normal = data['mode'] == 'NORMAL'
+        can_request = signed_in and normal and not active
+        can_handle = signed_in and normal and active
         opened, locked = data['drawer']['open'], data['drawer']['locked']
         actor = data['user_id'] or 'Signed out'
         self.status.set(f"{data['cabinet_id']}  |  {data['mode']}  |  {actor}")
@@ -193,17 +197,17 @@ class DispensingWindow:
         lock = 'UNKNOWN' if locked is None else ('LOCKED' if locked else 'UNLOCKED')
         progress = f"{request.status} — requested {request.requested_quantity} units" if request else 'No current request'
         self.drawer_status.set(f'{position} / {lock}  |  {progress}')
-        self.selector.configure(state='disabled' if signed_in or active else 'readonly')
+        self.selector.configure(state='disabled' if active else 'readonly')
         self._enable(self.badge_entry, not signed_in)
         self._enable(self.login_button, not signed_in)
         self._enable(self.logout_button, signed_in and not active)
-        self._enable(self.quantity_entry, signed_in and not active and normal)
-        self._enable(self.begin_button, signed_in and not active and normal)
+        self._enable(self.quantity_entry, can_request)
+        self._enable(self.begin_button, can_request)
         self._enable(self.cancel_button, active)
-        self._enable(self.open_button, signed_in and active and normal and opened is False and locked is False)
+        self._enable(self.open_button, can_handle and opened is False and locked is False)
         self._enable(self.close_button, opened is not False)
-        self._enable(self.actual_entry, signed_in and active and normal)
-        self._enable(self.confirm_button, signed_in and active and normal and opened is False and locked is True)
+        self._enable(self.actual_entry, can_handle)
+        self._enable(self.confirm_button, can_handle and opened is False and locked is True)
         result = data['result']
         if result:
             self.receipt.set(f'COMPLETED: {result.quantity} units of {data["medication"]} removed. '

@@ -1,303 +1,67 @@
-# ADC Python state machine starter
+# ADC demo cheat sheet
 
-## Interactive dispensing interface (ADC-FR-014 / #98)
-
-From the repository root, run `python adc/run_demo.py`. No package installation
-is needed. Alternatively, after installing the package, use `python -m adc --gui`.
-Python must include Tkinter (normally included with Python on Windows).
-`python -m adc` retains the console monitor.
-
-The window connects the existing cached sign-in, durable workflow audit, and
-transaction services. These are synthetic medication units, not dosage advice.
-Each medication currently belongs to a separate simulated single-drawer cabinet.
-Select a medication before signing in; sign out to select another cabinet.
-
-Normal walkthrough:
-
-1. Select Acetaminophen / CAB1 and sign in with `TEST-NURSE-001`.
-2. Enter `2` units and select **Request / unlock**. Stock stays unchanged.
-3. Select **Open drawer**, simulate removing two units, then **Close / lock**.
-4. Enter `2` as the actual units removed and select **Confirm removal**.
-5. Check the completed receipt, operator, transaction ID and stock reduction.
-   You can request another dispense, or sign out. Restarting retains saved stock.
-
-The interface shows cabinet mode, operator, stock/limit, request state, observed
-drawer/lock feedback, and HMS connection state. Hardware checks run every 0.1
-seconds on the same event loop as operator actions. Sign-in and drawer events
-use the public durable audit interface; the controller still saves authorized
-intent before unlocking and commits stock only after matching confirmation.
-Only the selected cabinet is released. Operator/cabinet switching is blocked
-during an active request. Sign-out clears the current receipt from the screen.
-
-Useful rejection checks: an unknown badge or `TEST-TECHNICIAN-001` cannot sign
-in to dispense; requesting `0`, a fraction, or more than the displayed limit
-does not unlock. After drawer handling, confirming a different count enters
-Fault with an **UNRESOLVED** outcome and no stock change. Cancelling after
-release, closing the window mid-request, or restarting an interrupted request
-also requires reconciliation. These outcomes deliberately block further access;
-the GUI does not yet provide reconciliation or maintenance screens. Use a
-separate cabinet for another normal run rather than deleting its saved records.
-
-Runtime data remains in `adc/data/inventory.sqlite3` and `adc/data/faults.sqlite3`.
-The launcher does not refill or reset it. Workflow tests use temporary stores.
-Run the regression suite from `adc/` with `PYTHONPATH=src;tests` set on Windows,
-then `python -m unittest discover -s tests -v` (or install the package first).
-
-This implements the normal dispensing portion of #98. Full role-specific screens,
-session inactivity expiry, adjustable audio, activity browsing (#99), and a
-configurable data directory (#100) remain separate work. The entry ID is the
-existing synthetic cached identity, not a real badge reader or production login.
-
-The starter reference below contains historical examples. For the current
-transaction API, see [TRANSACTIONS.md](TRANSACTIONS.md). Access and stock changes
-now use `begin()` followed by `confirm()`/`cancel()`. The accounting-only examples
-below are historical; increase/decrease now confirm an existing active request.
-
-## Inventory records and confirmed stock movements
-
-`models.InventoryRecord` holds medication ID/name, ADC ID, quantity and maximum
-dispense quantity. In `app.py`, `Acetaminophen`, `Ibuprofen` and `VitaminC` inherit
-from it and supply example configuration. These are synthetic demo unit counts,
-not dosage instructions. Add your own subclass in the same way:
-
-```python
-class ExampleMedication(InventoryRecord):
-    def __init__(self, quantity=20):
-        super().__init__('DEMO-EXAMPLE', 'Example medication', 'CAB4', quantity, 5)
-```
-
-`app.main()` creates one controller/drawer for each template: CAB1 (40 units),
-CAB2 (30), CAB3 (25). Saved stock and configuration take precedence over template
-defaults. Restarting never refills stock. Status reports include medication and
-current stock. `__main__.py` continues to delegate setup to `app.main()`.
-
-`storage.InventoryStore` saves inventory and transaction history in
-`adc/data/inventory.sqlite3`. It is separate from the existing fault database.
-`controller.Dispensing` accepts any `InventoryRecord` subclass, preserves that
-instance, and refreshes its values from SQLite. Editing an object's quantity
-directly does not save a transaction or change the database.
-
-The setup helper returns controllers with an attached `dispensing` service:
-
-```python
-from pathlib import Path
-from adc.adc_logging import configure_logging
-from adc.app import create_cabinets
-from adc.authorization import authorization
-from adc.storage import FaultStore, InventoryStore
-
-logger = configure_logging()
-faults = FaultStore(Path('adc/data/faults.sqlite3'))
-inventory = InventoryStore(Path('adc/data/inventory.sqlite3'))
-try:
-    cabinets = create_cabinets(logger, faults, inventory, authorization(logger))
-    acetaminophen = cabinets[0].dispensing
-
-    # Accounting for a quantity already confirmed by the operator.
-    movement = acetaminophen.decrease(
-        2, user_id='TEST-NURSE-001', transaction_id='example-removal-001')
-    print(acetaminophen.inventory.quantity)
-    acetaminophen.increase(
-        12, user_id='TEST-PHARMACIST-001', transaction_id='example-restock-001')
-finally:
-    inventory.close()
-    faults.close()
-```
-
-`dispense()` is an alias for `decrease()`; `restock()` is an alias for `increase()`.
-Only positive whole numbers are accepted. The service checks the cached user's
-operation permission, Normal mode, active faults, and closed/locked feedback.
-Dispensing also enforces available stock and the saved per-medication limit.
-The nurse/charge nurse can dispense, pharmacists can dispense/restock, pharmacy
-technicians can restock, and maintenance technicians cannot change stock. The
-existing generic `technician` fixture means maintenance technician.
-
-SQLite locks the write transaction before reading stock, then commits the stock
-change and its history/pending-event row together. Reusing the same transaction
-ID with identical data returns the original result without moving stock again;
-reusing it with different data is rejected. Supply the same ID when retrying an
-operation. Without one, the service generates a new ID and exposes it through
-`last_transaction_id`. Transactions include actor, ADC, medication, operation,
-quantity, stock before/after and an EST timestamp. `pending_transactions()` and
-`acknowledge_transaction()` provide retention for future HMS integration; no
-automatic inventory-event transport is connected yet.
-
-These methods record **confirmed** stock movements. They do not unlock hardware
-or count pills. The UI/request flow must still validate before granting access,
-save intent, obtain quantity confirmation, and handle uncertain physical outcomes.
-The earlier hardware-only simulation remains available separately. This change
-does not implement full interrupted-transaction reconciliation. Storage errors
-enter Fault; invalid/unauthorized requests are rejected without being mislabeled
-as hardware failures. Runtime authorization still uses the synthetic JSON fixture.
-
-## Fault reporting and pending delivery
-
-The package entry point is `python -m adc` after installation (`python -m pip
-install -e ./adc` from the repository root). The simulation runs one drawer per
-ADC, with the three medication templates above. It monitors every 0.1 seconds
-and reports status every 10 seconds.
-
-Each new fault prints its type, ADC ID, original EST detection timestamp and
-explanation. Repeated detection of an active fault does not create another log
-entry or pending event. An unsecured drawer keeps the controller in Fault while
-monitoring continues. Audit entries retain their fault record.
-
-`models.Fault` defines the shared record, including a unique event ID.
-`storage.FaultStore` commits faults to `adc/data/faults.sqlite3`. Unresolved faults
-are restored at startup, keeping the ADC in Fault even if the simulated drawer
-now looks healthy. Pending events retain their original IDs/timestamps after
-reopening the database. SQLite uses FULL synchronous commits; durability still
-depends on the filesystem and storage device honoring those commits.
-
-`communication.deliver_pending(store, sender)` makes one delivery pass through
-a supplied adapter. Only an ACK containing the exact event ID marks delivery
-complete. Missing/wrong ACKs and connection failures leave events pending.
-No real HMS transport, authentication, background retry scheduler or queue
-capacity limit is implemented yet. The application runs offline and leaves
-events pending until a transport is connected. Do not run network calls in the
-monitoring loop.
-
-Delivery acknowledgement does not clear an active fault. For drawer timeout and
-lock-request faults, an authorized maintenance completion can resolve them only
-after the drawer is closed and locked; it returns through Self-Test. Resolution
-does not discard events still awaiting HMS acknowledgement. The simulated
-hardware recovery checks below cover additional fault types; storage faults
-remain blocked pending repair and validation. This is a small
-recovery foundation, not the complete inventory/configuration/transaction checks
-required by ADC-FR-006/012/013. Database startup failure blocks application startup;
-failed runtime saves show a local STORAGE_FAULT without claiming persistence.
-
-Run the fault-reporting tests from `adc/` with the package installed:
-`python -m unittest discover -s tests -p test_fault_reporting.py -v`.
-
-The following starter notes predate the package migration; use the entry point
-and fault-delivery description above for the current application.
-
-## Simple hardware failure examples
-
-With the package installed, run any of these from a terminal:
+From the repository root, run this with Python 3.11 or later and Tkinter.
 
 ```powershell
-python -m adc.fault_demo unlock
-python -m adc.fault_demo sensor
-python -m adc.fault_demo startup
-python -m adc.fault_demo hazard
+python adc/run_demo.py
 ```
 
-These small examples inject simulator flags; the controller detects the condition
-and reports Fault. Each uses a fresh in-memory controller and the normal file
-logger (no SQLite queue in the standalone examples).
+**Normal demo** — Select a medication → sign in as `TEST-NURSE-001` → request
+**2** → open the drawer → close and lock it → enter **2** under
+**Units actually removed** → confirm and show the receipt.
 
-- `unlock`: the unlock command leaves feedback locked. Access is aborted and
-  `UNLOCK_FAILED` is recorded.
-- `sensor`: after simulated access starts and the drawer opens, sensor feedback
-  fails. Access is aborted with `ABORTED_UNRESOLVED`; the open drawer is not
-  claimed secured.
-- `startup`: a failed diagnostic prevents Normal mode.
-- `hazard`: a simulated critical hazard aborts access and requests locking. If
-  the drawer is open or a lock fails, the controller reports it as unsecured.
+**Fault demo** — Request **2** and confirm **1** after closing the drawer.
+Show **Fault**, the **UNRESOLVED** request, and the unchanged stock. Use a
+different cabinet for another normal run because the unresolved request persists.
 
-`Drawer` exposes `sensor_failed`, `startup_error`, `critical_hazard`, and persistent
-lock/unlock failure flags. Use `simulate_unlock_failure(False)` or
-`simulate_lock_failure(False)` to disable the corresponding injection.
-`check_hardware()` polls the signals and the open timer. The application calls it
-every 0.1 seconds and now runs `run_self_test()` at startup before entering Normal.
+## Follow one dispense through the code
 
-`start_simulated_dispense(authorized=True)` is only a hardware-access demonstration;
-its Boolean is a trusted caller decision, not a credential check. It does not
-dispense/count medication, save a transaction, or implement inventory recovery.
-The normal authorization/inventory transaction flow remains separate work. Faults
-abort active simulated access; no successful medication outcome is fabricated.
+The links jump to the specific method or statement to show during the demo.
 
-Authorized maintenance completion requires clearing the simulator failures and
-confirming the drawer closed and locked, then a fresh self-test. These checks
-extend the drawer-fault recovery described above to sensor/startup/hazard faults;
-they do not implement the full transaction-reconciliation requirements.
+| If someone asks… | Say this | Open this code |
+| --- | --- | --- |
+| **1. What runs first?** | The launcher passes `--gui` to `app.main()`. Startup opens `adc/data/faults.sqlite3` and `adc/data/inventory.sqlite3`, loads the synthetic badge list, and creates the cabinets. The GUI starts after those steps succeed. | [Launcher passes `--gui`](run_demo.py#L11-L12)<br>[Open stores and load badges](src/adc/app.py#L62-L69)<br>[Launch the window](src/adc/app.py#L83-L88) |
+| **2. How are cabinets initialized?** | The demo builds CAB1 for acetaminophen, CAB2 for ibuprofen, and CAB3 for vitamin C. Each gets a drawer, a state machine, and a dispensing service. The store seeds new stock records and preserves existing ones. The controller restores active faults. Cabinets in Self-Test enter Normal only after the startup checks pass. | [Medication defaults](src/adc/app.py#L21-L35)<br>[Assemble each cabinet](src/adc/app.py#L38-L50)<br>[Seed or keep saved stock](src/adc/storage.py#L141-L159)<br>[Restore faults](src/adc/controller.py#L57-L74) · [Run self-test](src/adc/controller.py#L157-L166) |
+| **3. How does the badge create a session?** | The GUI calls the workflow, which delegates to `DemoSignIn`. The authorization service checks the ID and role against the local JSON list. A successful `AUTHENTICATION` event is saved before the session stores the user ID. Protected actions recheck that user's permission. | [Sign-in button callback](src/adc/ui.py#L143-L145)<br>[Workflow login](src/adc/workflow.py#L81-L82)<br>[Badge list](src/adc/authorization_users.json) · [Role rules](src/adc/authorization.py#L51-L72)<br>[Save sign-in before setting the user](src/adc/authorization.py#L104-L119) · [Recheck permission](src/adc/authorization.py#L129-L142) |
+| **4. What does the ADC check when I request two units?** | The UI passes entry text to the workflow, which converts it to a whole number and calls `Dispensing.begin()`. The service requires a positive count, permission, Normal mode, and a closed and locked drawer. SQLite checks for an existing active or unresolved request, available stock, and the dispense limit. | [Request button callback](src/adc/ui.py#L151-L154)<br>[Parse quantity and submit request](src/adc/workflow.py#L94-L117)<br>[Service checks](src/adc/controller.py#L497-L522) · [Drawer preconditions](src/adc/controller.py#L226-L232)<br>[Open-request and stock checks](src/adc/storage.py#L287-L293) |
+| **5. Where is the order of saving and unlocking enforced?** | `begin_access()` saves the `ACTIVE` request and `REQUEST_AUTHORIZED` event together. The service then persists `access_possible = 1` before asking the controller to unlock. That flag tells the ADC how to handle a restart if it cannot know whether access occurred. Stock stays the same at this stage. | [Save request and authorization event](src/adc/storage.py#L294-L301)<br>[Set access marker, then request release](src/adc/controller.py#L525-L528) · [Persist the marker](src/adc/storage.py#L303-L307)<br>[Validate active request ID and issue unlock](src/adc/controller.py#L234-L246) |
+| **6. What do opening and closing prove?** | The workflow records `DRAWER_OPENED` and `DRAWER_CLOSED`. The simulator tracks whether the drawer opened during the current request and whether it is now closed and locked. The demo's **Units actually removed** field supplies the count that a physical sensor would verify. | [Drawer actions and audit events](src/adc/workflow.py#L119-L129)<br>[Controller commands](src/adc/controller.py#L210-L224)<br>[Observed opening and lock feedback](src/adc/hardware.py#L62-L85) · [Count field and sensor note](src/adc/ui.py#L86-L92) |
+| **7. What happens when I confirm removal?** | `confirm()` checks that the request belongs to this cabinet, medication, and operator. It requires the active transaction, a matching count, and feedback showing that the drawer opened and is now closed and locked. If the lock is still responding, confirmation asks the operator to retry. | [Confirm button callback](src/adc/ui.py#L162-L163) → [Workflow confirmation](src/adc/workflow.py#L131-L137)<br>[Request, actor, and count checks](src/adc/controller.py#L548-L575)<br>[Require observed opening, closure, and lock](src/adc/controller.py#L248-L258) |
+| **8. Exactly where does stock change?** | `change_quantity()` starts a SQLite write transaction, checks the original stock, then deducts stock, inserts the movement record, and marks the request `COMPLETED` in the same commit. A retry with the same transaction ID and matching details returns the saved result. The receipt shows the actor, transaction ID, and stock before and after. | [Check for a completed retry](src/adc/storage.py#L195-L205) · [Check original stock](src/adc/storage.py#L206-L220)<br>[Deduct stock, insert movement, complete request](src/adc/storage.py#L225-L237)<br>[Render the receipt](src/adc/ui.py#L211-L215) |
+| **9. Can the nurse dispense again or switch medications?** | Yes. After the current request finishes or is cancelled, the workflow lets the same operator start another request or select another cabinet. Switching clears the previous receipt and routes future audit events to the new cabinet. Sign-out clears the operator's identity. | [Enable selector when there is no active request](src/adc/ui.py#L185-L205)<br>[Switch cabinet and clear request and receipt](src/adc/workflow.py#L71-L79)<br>[Keep operator, change audit cabinet](src/adc/authorization.py#L93-L98) · [Clear operator on sign-out](src/adc/authorization.py#L121-L127) |
 
-Requires Python 3.10+; uses only the standard library.
+## Follow the fault and delivery paths
 
-From this directory:
+| If someone asks… | Say this | Open this code |
+| --- | --- | --- |
+| **What if the count differs?** | The mismatch reports an inventory fault before the stock write. The controller blocks dispensing and attempts to secure the drawer. The active request becomes `UNRESOLVED` when the medication outcome is uncertain, and recorded stock stays unchanged. | [Report count mismatch](src/adc/controller.py#L567-L575)<br>[Enter Fault and request securing before saving the outcome](src/adc/controller.py#L374-L401)<br>[Save the abort outcome](src/adc/controller.py#L607-L617) |
+| **How are hardware faults detected?** | The GUI schedules a check every 100 ms and the workflow polls all cabinets. The controller checks for failed or contradictory feedback, unexpected unlocking, overdue lock commands, and a drawer left open. The workflow gathers active faults and the GUI displays them by severity. | [GUI timer](src/adc/ui.py#L248-L255) → [Poll every cabinet](src/adc/workflow.py#L144-L146)<br>[Feedback and command checks](src/adc/controller.py#L127-L143) · [Drawer timeout](src/adc/controller.py#L302-L307)<br>[Sort active faults by severity](src/adc/workflow.py#L148-L163) · [Render the alarm](src/adc/ui.py#L224-L246) |
+| **What happens after cancellation or restart?** | Cancellation after possible access leaves the request unresolved. On restart, an interrupted request with the access marker is also unresolved. An interrupted request without the marker is cancelled. Startup never replays an unlock. | [Cancel a request](src/adc/controller.py#L588-L605)<br>[Recover interrupted requests at startup](src/adc/controller.py#L469-L477)<br>[Restart test](tests/test_adc.py#L174-L181) |
+| **Who can restore the cabinet?** | An operator with stock-management permission records the physical count and a reason. The store saves the corrected stock and a reconciliation event. An authorized maintenance user then acknowledges recovery. The cabinet checks for unresolved work and runs a fresh self-test. | [Authorize reconciliation](src/adc/controller.py#L619-L635) → [Save count and event](src/adc/storage.py#L360-L377)<br>[Maintenance recovery](src/adc/controller.py#L292-L300) · [Verify records before recovery](src/adc/controller.py#L637-L650)<br>[Transaction guide](TRANSACTIONS.md) |
+| **What if the HMS is offline?** | The ADC can dispense and save events locally. With `ADC_HMS_URL` set, a background worker sends faults, stock movements, and workflow events over the demo HTTP/JSON interface. It marks an event delivered only when the receiver returns an `ACK` with the matching ID. Missing or wrong acknowledgements leave events pending. | [Configure optional delivery](src/adc/app.py#L70-L74)<br>[Send JSON and parse the ACK](src/adc/communication.py#L64-L72) · [Match the ID](src/adc/communication.py#L95-L101)<br>[Delivery order and retry delay](src/adc/communication.py#L103-L124) · [Mock stores before acknowledging](src/adc/mock_hms.py#L33-L45) |
+
+## If someone asks about the design
+
+| If someone asks… | Say this | Open this code |
+| --- | --- | --- |
+| **Where is the information hiding?** | The UI renders a workflow snapshot. The controller owns the safety rules and drawer commands. The inventory store owns SQL and atomic writes. The delivery adapter owns HTTP and acknowledgements. | [Workflow snapshot](src/adc/workflow.py#L165-L178) · [UI refresh](src/adc/ui.py#L175-L199)<br>[Drawer release](src/adc/controller.py#L234-L246) · [SQLite commit](src/adc/storage.py#L225-L237) · [HTTP sender](src/adc/communication.py#L55-L72) |
+| **What are the inputs and outputs?** | Operator inputs are badge ID, requested count, and the demo confirmation count. Hardware inputs are observed position and lock state. The controller issues lock commands. The ADC records stock and events and displays the receipt or fault. | [Badge and quantity inputs](src/adc/ui.py#L63-L90)<br>[Position and lock feedback](src/adc/controller.py#L201-L208)<br>[Stock write](src/adc/storage.py#L226-L235) · [Receipt and fault display](src/adc/ui.py#L211-L222) |
+| **Where would a change go?** | A real count sensor would supply a reading through the hardware and controller interface. The workflow could then obtain the count there in place of reading a GUI field. A new HMS protocol would go in the communication adapter. The rules about when stock may change belong in the dispensing service. | [Current GUI count input](src/adc/ui.py#L86-L92) · [Workflow passes count](src/adc/workflow.py#L131-L137) · [Dispensing rules](src/adc/controller.py#L548-L578)<br>[Current transport adapter](src/adc/communication.py#L55-L75) |
+
+## Run the tests
+
+From the repository root in PowerShell.
 
 ```powershell
-python main.py
-python demo.py
-python -m unittest -v
+$env:PYTHONPATH = 'adc/src'
+python -m unittest discover -s adc/tests -v
 ```
 
-`main.py` starts the cabinet with simulated drawers and prints/logs its current
-state immediately, then every 10 seconds using the spec's `T_TELEM` status
-interval. Press Ctrl+C to stop. It stays in Self-Test until diagnostic code
-supplies a result. This loop reports state; it does not perform diagnostics or
-send HMS telemetry. Critical fault handling must not wait for this interval.
+Good tests to open during the demo are [dispense and restart](tests/test_adc.py#L60-L79),
+[save before unlock](tests/test_adc.py#L133-L147),
+[wrong count and recovery](tests/test_adc.py#L159-L172), and
+[HMS acknowledgement](tests/test_adc.py#L227-L243).
 
-## Logging
-
-`adc_logging.py` defines `configure_logging()`, which returns a shared Python
-logger. Create it in your entry point and pass it into each class:
-
-```python
-logger = configure_logging()
-drawers = SimulatedDrawers(logger)
-cabinet = CabinetStateMachine(drawers, logger)
-```
-
-Each class saves it as `self.logger` and can call `self.logger.info("message")`,
-`self.logger.warning("message")`, or `self.logger.error("message")`.
-Normal events use INFO, rejected requests use WARNING, and failed self-tests,
-critical faults and lock failures use ERROR.
-
-Logs are written to timestamped UTF-8 files under `ADC/logs/`, with UTC logging
-time, severity, logger name and message. Audit messages include the event,
-previous/current state, acceptance result and detail. Repeated setup calls reuse
-the same logger and file handler. The default threshold is INFO.
-No file is created just by importing a module. The in-memory audit API still works.
-These local files do not implement the persistent HMS delivery queue.
-
-## Transitions
-
-| Current mode | Event | Guard | Next mode |
-|---|---|---|---|
-| Startup | Automatic | None | Self-Test |
-| Self-Test | SELF_TEST_PASSED | Completed safety checks | Normal |
-| Self-Test | SELF_TEST_FAILED | None | Fault |
-| Normal | REQUEST_MAINTENANCE | Maintenance permission | Maintenance |
-| Fault | REQUEST_MAINTENANCE | Maintenance permission | Maintenance |
-| Maintenance | MAINTENANCE_COMPLETED | Maintenance permission | Self-Test |
-| Any | CRITICAL_FAULT | None | Fault |
-
-Other transitions raise TransitionRejected and produce an audit entry.
-Only Normal mode permits dispensing. All non-Normal entries request that all
-drawers lock. A lock request failure leaves the controller in Fault and raises
-HardwareSafetyError. Physical sensor confirmation is still required; a successful
-function call does not prove a physical drawer is locked.
-
-## Scope and assumptions
-
-This implements the operating-mode foundation for ADC-FR-005/006,
-ADC-NFR-003 and US-ADC-04/05. It does not establish complete compliance.
-Maintenance always returns through Self-Test before Normal, following the
-document's state diagram. Completing work with unresolved faults must result in
-a failed self-test or a CRITICAL_FAULT event, never SELF_TEST_PASSED.
-
-The maintenance_authorized flag is an integration boundary, not authentication.
-Your credential service must determine it; do not connect it directly to user input.
-Self-test result events must come from trusted diagnostic code.
-
-The GUI should display cabinet.state.value. Transaction code must check
-dispensing_allowed, then independently validate the user's permissions, stock,
-quantity, and hardware conditions. Authentication does not itself unlock drawers.
-Run event handling and transaction coordination on one event loop to avoid races.
-
-Next integration work:
-
-1. Connect self-test to simulated sensor/lock checks.
-2. Add an active transaction controller so a critical fault also explicitly aborts
-   an in-progress dispense, including inventory reconciliation.
-3. Store audit entries in SQLite and queue fault notifications for HMS delivery.
-4. Add sensor confirmation, timeouts and measured lock-response verification.
-5. Define noncritical faults and drawer-specific restrictions with the team.
-
-Audit entries are kept in memory and written to a local file when logging is
-configured. This starter has no GUI, database,
-networking, emergency override, actual badge reader or actual actuator driver.
-Startup always requires Self-Test; operating mode is not restored from disk.
+With the package installed or on `PYTHONPATH`, use `python -m adc` for console
+monitoring or `python -m adc.fault_demo` with `unlock`, `sensor`, `startup`, or
+`hazard` for standalone fault examples.

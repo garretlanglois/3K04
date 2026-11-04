@@ -7,11 +7,6 @@ from .controller import CabinetStateMachine
 from .hardware import Drawer, SimulatedDrawers
 
 
-#python -m adc.fault_demo unlock
-#python -m adc.fault_demo sensor
-#python -m adc.fault_demo startup
-#python -m adc.fault_demo hazard
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('scenario', choices=['unlock', 'sensor', 'startup', 'hazard'])

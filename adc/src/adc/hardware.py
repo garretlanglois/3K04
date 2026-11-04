@@ -1,14 +1,9 @@
-"""Cabinet hardware interface and simulated hardware adapter.
-
-TODO: Define drawer/lock commands and observed feedback, then implement a simulator
-with explicit drawer controls and fault injection. Keep commanded and observed
-states distinct so a command is never mistaken for confirmed physical success.
-"""
+"""Simulate drawer commands, sensor feedback and faults."""
 
 import time
 import logging
 
-class Drawer(): # Class to simulate drawer status
+class Drawer:
     OPEN_TIMEOUT_SECONDS = 60
 
     def __init__(self):
@@ -29,10 +24,9 @@ class Drawer(): # Class to simulate drawer status
         self.access_observed = False
 
     def lock(self):
-        if not self._opened:
-            self._command(True)
-        else:
+        if self._opened:
             raise RuntimeError("Cannot lock an open drawer, please close drawer first")
+        self._command(True)
 
     def simulate_lock_failure(self, enabled=True):
         """Make subsequent lock commands fail to change observed feedback."""
@@ -66,15 +60,13 @@ class Drawer(): # Class to simulate drawer status
         self._locked = False
 
     def open(self):
-        if not self._opened:
-            if self._locked:
-                raise RuntimeError("Cannot open a locked drawer")
-            else:
-                self._opened = True
-                self.access_observed = True
-                self._opened_at = time.monotonic()
-        else:
+        if self._opened:
             raise RuntimeError("Drawer is already open")
+        if self._locked:
+            raise RuntimeError("Cannot open a locked drawer")
+        self._opened = True
+        self.access_observed = True
+        self._opened_at = time.monotonic()
 
     def close(self):
         if self._opened:

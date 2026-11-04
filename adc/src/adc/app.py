@@ -1,22 +1,16 @@
-"""Application composition: create and connect the ADC components at startup.
-
-TODO: Load configuration, construct adapters and the controller, perform startup
-checks, and start the local interface. Keep component construction in this module
-instead of coupling the controller to concrete storage, hardware, or UI classes.
-"""
+"""Wire up the ADC and start the operator window or console monitor."""
 import argparse
+import os
+import sqlite3
 import time
 from pathlib import Path
-import sqlite3
-import os
-from datetime import datetime
 
 from .adc_logging import configure_logging
-from .controller import CabinetStateMachine, Dispensing, EST
+from .controller import CabinetStateMachine, Dispensing
 from .authorization import authorization
 from .hardware import Drawer, SimulatedDrawers
-from .models import Fault, InventoryRecord
-from .states import Event, FaultType
+from .models import InventoryRecord
+from .states import FaultType, State
 from .storage import FaultStore, InventoryStore
 from .communication import DeliveryWorker, HttpSender
 
@@ -50,7 +44,7 @@ def create_cabinets(logger, fault_store, inventory_store, authorization_service)
         cabinet = CabinetStateMachine(hardware, logger,
                                       cabinet_id=medication.cabinet_id, store=fault_store)
         cabinet.dispensing = Dispensing(medication, inventory_store, cabinet, authorization_service)
-        if cabinet.state.name == 'SELF_TEST':
+        if cabinet.state is State.SELF_TEST:
             cabinet.run_self_test()
         cabinets.append(cabinet)
     return cabinets
@@ -67,13 +61,15 @@ def main(argv=None) -> None:
     delivery = None
     try:
         directory = Path(__file__).resolve().parents[2] / 'data'
-        store = FaultStore(directory / 'faults.sqlite3')
-        inventory_store = InventoryStore(directory / 'inventory.sqlite3')
+        fault_path = directory / 'faults.sqlite3'
+        inventory_path = directory / 'inventory.sqlite3'
+        store = FaultStore(fault_path)
+        inventory_store = InventoryStore(inventory_path)
         authorization_service = authorization(logger)
         cabinets = create_cabinets(logger, store, inventory_store, authorization_service)
         url = os.environ.get('ADC_HMS_URL')
         if url:
-            delivery = DeliveryWorker(directory / 'faults.sqlite3', directory / 'inventory.sqlite3',
+            delivery = DeliveryWorker(fault_path, inventory_path,
                                       HttpSender(url, os.environ.get('ADC_HMS_TOKEN', 'demo-token')), logger)
             delivery.start()
     except (sqlite3.Error, OSError, ValueError, KeyError) as exc:
@@ -89,30 +85,7 @@ def main(argv=None) -> None:
             from .ui import run_ui
             run_ui(cabinets, authorization_service, delivery)
             return
-        next_status = time.monotonic()
-        while True:
-            for cabinet in cabinets:
-                cabinet.check_hardware()
-            current_status = time.monotonic()
-            if current_status >= next_status:
-                for cabinet in cabinets:
-                    try:
-                        inventory = cabinet.dispensing.refresh()
-                    except (sqlite3.Error, OSError, ValueError) as exc:
-                        cabinet.handle(Event.CRITICAL_FAULT,
-                                       detail=f'Unable to read inventory: {exc}',
-                                       fault=Fault(FaultType.STORAGE_FAULT, cabinet.cabinet_id, datetime.now(EST)))
-                        continue
-                    print(f'ADC state: {cabinet.state.name} | ADC={cabinet.cabinet_id} | '
-                          f'{inventory.medication_name}: {inventory.quantity} units'
-                          f'{" (UNVERIFIED; quantity confirmation/reconciliation required)" if cabinet.dispensing.inventory_uncertain else ""}',
-                          flush=True)
-                    logger.info('ADC %s state: %s | medication=%s | stock=%s',
-                                cabinet.cabinet_id, cabinet.state.name,
-                                inventory.medication_id, inventory.quantity)
-                print('HMS: ' + ('online' if delivery and delivery.online else 'offline; events retained'), flush=True)
-                next_status = current_status + T_TELEM
-            time.sleep(0.1)
+        _monitor(cabinets, delivery, logger)
     except KeyboardInterrupt:
         print("ADC stopped.")
         logger.info("ADC stopped.")
@@ -121,3 +94,29 @@ def main(argv=None) -> None:
             delivery.close()
         store.close()
         inventory_store.close()
+
+
+def _monitor(cabinets, delivery, logger) -> None:
+    """Poll hardware continuously and print periodic console status."""
+    next_status = time.monotonic()
+    while True:
+        for cabinet in cabinets:
+            cabinet.check_hardware()
+        current_status = time.monotonic()
+        if current_status >= next_status:
+            for cabinet in cabinets:
+                try:
+                    inventory = cabinet.dispensing.refresh()
+                except (sqlite3.Error, OSError, ValueError) as exc:
+                    cabinet.report_fault(FaultType.STORAGE_FAULT, f'Unable to read inventory: {exc}')
+                    continue
+                print(f'ADC state: {cabinet.state.name} | ADC={cabinet.cabinet_id} | '
+                      f'{inventory.medication_name}: {inventory.quantity} units'
+                      f'{" (UNVERIFIED; quantity confirmation/reconciliation required)" if cabinet.dispensing.inventory_uncertain else ""}',
+                      flush=True)
+                logger.info('ADC %s state: %s | medication=%s | stock=%s',
+                            cabinet.cabinet_id, cabinet.state.name,
+                            inventory.medication_id, inventory.quantity)
+            print('HMS: ' + ('online' if delivery and delivery.online else 'offline; events retained'), flush=True)
+            next_status = current_status + T_TELEM
+        time.sleep(0.1)

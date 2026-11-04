@@ -1,9 +1,4 @@
-"""Cabinet-operation coordination and transaction lifecycle management.
-
-TODO: Coordinate authorization, request validation, transaction intent, hardware
-feedback, quantity confirmation, inventory/event completion, and failure recovery.
-Depend on component interfaces; keep Tkinter, SQL, and network details elsewhere.
-"""
+"""Manage cabinet modes, drawer safety and dispensing transactions."""
 
 import logging
 import sqlite3
@@ -48,8 +43,7 @@ class HardwareSafetyError(RuntimeError):
 class CabinetStateMachine:
     """Single-threaded mode controller; call from one application event loop.
 
-    Authentication, sensor checks and transaction handling belong to other
-    components. Those components submit events after performing their checks.
+    Owns drawer commands, feedback checks and mode transitions.
     """
 
     _TRANSITIONS = {
@@ -86,15 +80,14 @@ class CabinetStateMachine:
     @property
     def dispensing_allowed(self) -> bool:
         """Mode-level permission only; user, stock and quantity checks still apply."""
-        return self.state is State.NORMAL 
-        # Later we need to define what states allow dispensing, maybe need to look more or add more states/conditions
+        return self.state is State.NORMAL
 
     @property
     def dispense_status(self) -> str:
         return self._dispense_status
 
     @property
-    def audit(self) -> tuple[AuditEntry, ...]: # Tuple is used to make it immutable, so that the caller cannot modify the internal list of audit entries.
+    def audit(self) -> tuple[AuditEntry, ...]:
         return tuple(self._audit)
 
     @property
@@ -149,13 +142,16 @@ class CabinetStateMachine:
                 return FaultType.UNEXPECTED_UNLOCK, 'ADC unlocked without authorized access'
         return None
 
+    def report_fault(self, fault_type: FaultType, detail: str) -> None:
+        """Report a fault for this cabinet through its normal safety and audit path."""
+        fault = Fault(fault_type, self.cabinet_id, datetime.now(EST))
+        self.handle(Event.CRITICAL_FAULT, detail=detail, fault=fault)
+
     def _report_hardware_problem(self) -> bool:
         problem = self._hardware_problem()
         if problem is None:
             return False
-        fault_type, detail = problem
-        self.handle(Event.CRITICAL_FAULT, detail=detail,
-                    fault=Fault(fault_type, self.cabinet_id, datetime.now(EST)))
+        self.report_fault(*problem)
         return True
 
     def run_self_test(self) -> State:
@@ -190,8 +186,8 @@ class CabinetStateMachine:
         if drawer.locked:
             self._dispense_status = 'ABORTED'
             self._access_expected = False
-            self.handle(Event.CRITICAL_FAULT, detail='Unlock requested but feedback still reports locked; request aborted',
-                        fault=Fault(FaultType.UNLOCK_FAILED, self.cabinet_id, datetime.now(EST)))
+            self.report_fault(FaultType.UNLOCK_FAILED,
+                              'Unlock requested but feedback still reports locked; request aborted')
             return False
         self._dispense_status = 'ACTIVE'
         self._record('simulated_dispense_started', self.state, True, 'Hardware access granted; no inventory transaction')
@@ -307,15 +303,8 @@ class CabinetStateMachine:
         """Check if any drawer has been open too long and transition to Fault if so."""
         for drawer in self._hardware.drawers:
             if drawer.is_open_too_long:
-                self.handle(
-                    Event.CRITICAL_FAULT,
-                    detail="Drawer open too long; close the drawer and request authorized recovery",
-                    fault=Fault(
-                        fault_type=FaultType.DRAWER_OPEN_TIMEOUT,
-                        cabinet_id=self.cabinet_id,
-                        detected_at=datetime.now(EST)
-                    )
-                )
+                self.report_fault(FaultType.DRAWER_OPEN_TIMEOUT,
+                                  'Drawer open too long; close the drawer and request authorized recovery')
 
     def handle(
         self,
@@ -480,12 +469,12 @@ class Dispensing:
         self._store.register(inventory)
         self.refresh()
         # Reopening the app never repeats an unlock command.
-        for request in self._store.open_requests(self._cabinet_id):
+        for request in self.open_requests():
             if request['status'] == 'ACTIVE':
                 status = 'UNRESOLVED' if request['access_possible'] else 'CANCELLED'
                 self._store.set_outcome(request['transaction_id'], status, 'Application restarted')
-        if self._store.open_requests(self._cabinet_id):
-            self._fault(FaultType.INVENTORY_FAULT, 'Interrupted transaction needs stock reconciliation')
+        if self.open_requests():
+            self.cabinet.report_fault(FaultType.INVENTORY_FAULT, 'Interrupted transaction needs stock reconciliation')
 
     @property
     def active_transaction_id(self) -> str | None:
@@ -504,10 +493,6 @@ class Dispensing:
         if cabinet_id != self._cabinet_id:
             raise ValueError('Event belongs to a different ADC')
         return self._store.record_event(event_type, cabinet_id=cabinet_id, **details)
-
-    def _fault(self, fault_type, detail):
-        self.cabinet.handle(Event.CRITICAL_FAULT, detail=detail,
-                            fault=Fault(fault_type, self._cabinet_id, datetime.now(EST)))
 
     def _guard(self, user_id, operation):
         if not self.authorization.check_operation(user_id, operation):
@@ -542,19 +527,19 @@ class Dispensing:
             try:
                 self.cabinet.release_drawer(request_id)
             except TransitionRejected as exc:
-                self._fault(FaultType.INVENTORY_FAULT, f'Cannot release drawer for {request_id}: {exc}')
+                self.cabinet.report_fault(FaultType.INVENTORY_FAULT, f'Cannot release drawer for {request_id}: {exc}')
                 raise
             self.cabinet.logger.info('REQUEST | transaction=%s | actor=%s | operation=%s | quantity=%s',
                                      request_id, user_id, operation, quantity)
             return self._store.request(request_id)
         except InventoryDataError as exc:
-            self._fault(FaultType.INVENTORY_FAULT, str(exc))
+            self.cabinet.report_fault(FaultType.INVENTORY_FAULT, str(exc))
             raise
         except PermissionError as exc:
             self.cabinet.record_request_rejection(str(exc), denied=True)
             raise
         except (sqlite3.Error, OSError):
-            self._fault(FaultType.STORAGE_FAULT, f'Cannot persist request {request_id}; access blocked')
+            self.cabinet.report_fault(FaultType.STORAGE_FAULT, f'Cannot persist request {request_id}; access blocked')
             raise
         except ValueError as exc:
             self.cabinet.record_request_rejection(str(exc))
@@ -581,8 +566,9 @@ class Dispensing:
                 raise ValueError('Confirmed quantity must be a nonnegative whole number')
             self._guard(user_id, request['operation'])
             if quantity != request['requested_quantity']:
-                self._fault(FaultType.INVENTORY_FAULT,
-                            'Confirmed quantity differs from the authorized request; reconcile actual stock')
+                self.cabinet.report_fault(
+                    FaultType.INVENTORY_FAULT,
+                    'Confirmed quantity differs from the authorized request; reconcile actual stock')
                 self.refresh()
                 raise TransitionRejected('Quantity mismatch: transaction UNRESOLVED; stock reconciliation required')
             self.cabinet.verify_drawer_access()
@@ -591,12 +577,12 @@ class Dispensing:
             self.cabinet.complete_access()
             return result
         except InventoryDataError as exc:
-            self._fault(FaultType.INVENTORY_FAULT, str(exc))
+            self.cabinet.report_fault(FaultType.INVENTORY_FAULT, str(exc))
             raise
         except PermissionError:
             raise
         except (sqlite3.Error, OSError):
-            self._fault(FaultType.STORAGE_FAULT, f'Cannot finish {transaction_id}; inspect saved outcome')
+            self.cabinet.report_fault(FaultType.STORAGE_FAULT, f'Cannot finish {transaction_id}; inspect saved outcome')
             raise
 
     def cancel(self, transaction_id: str, *, user_id: str):
@@ -610,12 +596,12 @@ class Dispensing:
                                    'Operator cancelled')
             self._active_id = None
             self.cabinet.cancel_access()
-            self._fault(FaultType.INVENTORY_FAULT, 'Cancelled after possible access; confirm physical stock')
+            self.cabinet.report_fault(FaultType.INVENTORY_FAULT, 'Cancelled after possible access; confirm physical stock')
             return self._store.request(transaction_id)
         except PermissionError:
             raise
         except (sqlite3.Error, OSError):
-            self._fault(FaultType.STORAGE_FAULT, 'Unable to save cancellation; inspect outcome')
+            self.cabinet.report_fault(FaultType.STORAGE_FAULT, 'Unable to save cancellation; inspect outcome')
             raise
 
     def abort_for_fault(self, reason, *, never_unlocked: bool):
@@ -641,26 +627,26 @@ class Dispensing:
             self._store.reconcile(transaction_id, count, user_id, reason)
             self.refresh()
         except InventoryDataError as exc:
-            self._fault(FaultType.INVENTORY_FAULT, str(exc))
+            self.cabinet.report_fault(FaultType.INVENTORY_FAULT, str(exc))
             raise
         except (sqlite3.Error, OSError):
-            self._fault(FaultType.STORAGE_FAULT, 'Unable to save reconciliation')
+            self.cabinet.report_fault(FaultType.STORAGE_FAULT, 'Unable to save reconciliation')
             raise
         # Stock adjustment does not clear Fault or replace maintenance acknowledgment.
 
     def validate_recovery(self):
         try:
             self.refresh()
-            if self._store.open_requests(self._cabinet_id):
+            if self.open_requests():
                 raise TransitionRejected('Reconcile interrupted transactions before recovery')
             self._store.pending_transactions()
             self._store.pending_events()
             self.cabinet.check_fault_records()
         except InventoryDataError as exc:
-            self._fault(FaultType.INVENTORY_FAULT, str(exc))
+            self.cabinet.report_fault(FaultType.INVENTORY_FAULT, str(exc))
             raise
         except (sqlite3.Error, OSError):
-            self._fault(FaultType.STORAGE_FAULT, 'Recovery storage validation failed')
+            self.cabinet.report_fault(FaultType.STORAGE_FAULT, 'Recovery storage validation failed')
             raise
 
     def refresh(self) -> InventoryRecord:
@@ -672,7 +658,7 @@ class Dispensing:
         self.inventory.quantity = saved.quantity
         self.inventory.max_dispense = saved.max_dispense
         self.inventory_uncertain = any(request['access_possible'] for request in
-                                       self._store.open_requests(self._cabinet_id))
+                                       self.open_requests())
         return self.inventory
 
     def decrease(self, quantity: int, *, user_id: str,
@@ -696,12 +682,10 @@ class Dispensing:
     dispense = decrease
     restock = increase
 
-    # Shared method that records a confirmed dispense or restock in SQLite database
     def _change(self, quantity: int, operation: str, user_id: str,
-                transaction_id: str | None) -> InventoryTransaction:
+                transaction_id: str) -> InventoryTransaction:
         cabinet = self.cabinet
-        request_id = transaction_id if transaction_id is not None else str(uuid4())
-        self.last_transaction_id = request_id
+        self.last_transaction_id = transaction_id
         try:
             positive_quantity(quantity)
             if not self.authorization.check_operation(user_id, operation):
@@ -714,22 +698,21 @@ class Dispensing:
             transaction = self._store.change_quantity(
                 self._cabinet_id, self._medication_id, quantity,
                 operation=operation, user_id=user_id,
-                transaction_id=request_id)
+                transaction_id=transaction_id)
             self.refresh()
         except PermissionError as exc:
             cabinet.record_request_rejection(f'staff={user_id}; operation={operation}; {exc}', denied=True)
             raise
         except (sqlite3.Error, OSError):
-            cabinet.handle(Event.CRITICAL_FAULT,
-                           detail=f'Unable to save/verify {operation}, transaction={request_id}; inspect history before retrying',
-                           fault=Fault(FaultType.STORAGE_FAULT, cabinet.cabinet_id, datetime.now(EST)))
+            cabinet.report_fault(
+                FaultType.STORAGE_FAULT,
+                f'Unable to save/verify {operation}, transaction={transaction_id}; inspect history before retrying')
             raise
         except InventoryDataError as exc:
-            self._fault(FaultType.INVENTORY_FAULT, str(exc))
+            self.cabinet.report_fault(FaultType.INVENTORY_FAULT, str(exc))
             raise
         except ValueError as exc:
-            cabinet._record('stock_request_rejected', cabinet.state, False,
-                            f'staff={user_id}; operation={operation}; {exc}')
+            cabinet.record_request_rejection(f'staff={user_id}; operation={operation}; {exc}')
             raise
         cabinet.logger.info(
             '%s | transaction=%s | staff=%s | medication=%s | ADC=%s | quantity=%s | stock=%s -> %s | time=%s',

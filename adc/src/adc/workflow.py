@@ -2,12 +2,10 @@
 
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime
 
 from .authorization import DemoSignIn
-from .controller import EST, TransitionRejected
-from .models import Fault
-from .states import Event, FaultType
+from .controller import TransitionRejected
+from .states import FaultType
 
 
 @dataclass(frozen=True)
@@ -20,10 +18,7 @@ class DispenseWorkflow:
     def __init__(self, cabinets, authorization_service):
         self.cabinets = {cabinet.cabinet_id: cabinet for cabinet in cabinets}
         self.cabinet_id = next(iter(self.cabinets))
-        self._sign_ins = {
-            key: DemoSignIn(authorization_service, cabinet.dispensing, cabinet_id=key)
-            for key, cabinet in self.cabinets.items()
-        }
+        self._sign_in = DemoSignIn(authorization_service, self.service, cabinet_id=self.cabinet_id)
         self.transaction_id = None
         self.last_result = None
 
@@ -37,7 +32,7 @@ class DispenseWorkflow:
 
     @property
     def sign_in(self):
-        return self._sign_ins[self.cabinet_id]
+        return self._sign_in
 
     @property
     def user_id(self):
@@ -56,9 +51,7 @@ class DispenseWorkflow:
             # not a disk failure and must not fault a healthy cabinet.
             raise
         except (sqlite3.Error, OSError):
-            self.cabinet.handle(
-                Event.CRITICAL_FAULT, detail='Unable to read/save workflow records',
-                fault=Fault(FaultType.STORAGE_FAULT, self.cabinet_id, datetime.now(EST)))
+            self.cabinet.report_fault(FaultType.STORAGE_FAULT, 'Unable to read/save workflow records')
             raise
 
     @property
@@ -76,10 +69,11 @@ class DispenseWorkflow:
             user_id=self.user_id, outcome='SUCCESS', transaction_id=self.transaction_id)
 
     def select(self, cabinet_id):
-        if self.user_id is not None or self.active:
-            raise TransitionRejected('Sign out before selecting another medication/cabinet')
+        if self.active:
+            raise TransitionRejected('Finish or cancel the active request before selecting another medication')
         if cabinet_id not in self.cabinets:
             raise ValueError('Unknown cabinet')
+        self.sign_in.select_cabinet(self.cabinets[cabinet_id].dispensing, cabinet_id=cabinet_id)
         self.cabinet_id = cabinet_id
         self.transaction_id = None
         self.last_result = None
@@ -154,18 +148,18 @@ class DispenseWorkflow:
     def alert_snapshot(self):
         """Local active alarms, independent of storage reads and HMS delivery."""
         rank = {'warning': 1, 'error': 2, 'critical': 3}
-        faults = tuple(
+        faults = [
             {'cabinet_id': cabinet.cabinet_id, 'type': fault.fault_type.name,
              'severity': fault.fault_type.severity()}
             for cabinet in self.cabinets.values() for fault in cabinet.active_faults
-        )
-        faults = tuple(sorted(faults, key=lambda f: (-rank[f['severity']], f['cabinet_id'], f['type'])))
+        ]
+        faults.sort(key=lambda fault: (-rank[fault['severity']], fault['cabinet_id'], fault['type']))
         selected = tuple(f for f in faults if f['cabinet_id'] == self.cabinet_id)
         return {
             'faults': selected,
-            'selected_severity': max((f['severity'] for f in selected), key=rank.get, default=None),
-            'alarms': faults,
-            'severity': max((f['severity'] for f in faults), key=rank.get, default=None),
+            'selected_severity': selected[0]['severity'] if selected else None,
+            'alarms': tuple(faults),
+            'severity': faults[0]['severity'] if faults else None,
         }
 
     def snapshot(self):

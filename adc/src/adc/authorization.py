@@ -9,15 +9,10 @@ import logging
 from pathlib import Path
 
 
-class authorization():
+class authorization:
     def __init__(self, logger):
         self.logger = logger
-        self.json_path = (
-            Path(__file__).resolve().parents[2]
-            / "tests"
-            / "fixtures"
-            / "authorization_users.json"
-        )
+        self.json_path = Path(__file__).with_name('authorization_users.json')
         with self.json_path.open("r", encoding="utf-8") as f:
             self.authorization_data = json.load(f)
         self.nurse_permissions = {
@@ -48,12 +43,10 @@ class authorization():
         if user_id not in permissions:
             self.logger.warning(f"User {user_id} with role {role} is not in the database of authorized users for cabinet access.")
             return False
-        elif permissions[user_id] is not True:
-            self.logger.info(f"User {user_id} with role {role} is not authorized for cabinet access.")
-            return False
-        else:
-            self.logger.info(f"User {user_id} with role {role} is authorized for cabinet access.")
-            return True
+        allowed = permissions[user_id] is True
+        status = 'authorized' if allowed else 'not authorized'
+        self.logger.info(f"User {user_id} with role {role} is {status} for cabinet access.")
+        return allowed
 
     def check_operation(self, user_id: str, operation: str) -> bool:
         """Look up the cached role rather than accepting a role from the caller.
@@ -93,12 +86,16 @@ class DemoSignIn:
     """
 
     def __init__(self, authorization_service, audit_store, *, cabinet_id: str):
+        self._authorization = authorization_service
+        self._user_id: str | None = None
+        self.select_cabinet(audit_store, cabinet_id=cabinet_id)
+
+    def select_cabinet(self, audit_store, *, cabinet_id: str) -> None:
+        """Route subsequent audit events to this cabinet while retaining the operator."""
         if not isinstance(cabinet_id, str) or not cabinet_id.strip():
             raise ValueError('cabinet_id must be a nonempty string')
-        self._authorization = authorization_service
         self._audit = audit_store
         self._cabinet_id = cabinet_id
-        self._user_id: str | None = None
 
     @property
     def user_id(self) -> str | None:

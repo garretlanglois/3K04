@@ -1,7 +1,6 @@
 # Current transaction and fault workflow
 
-This guide supersedes the earlier accounting-only examples in README.md.
-`Dispensing` now connects access and inventory through a saved transaction ID.
+`Dispensing` connects drawer access and inventory changes through a saved transaction ID.
 
 ## Normal operation
 
