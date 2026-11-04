@@ -1,4 +1,4 @@
-"""Cached role checks and minimal audited sign-in for the cabinet demo.
+"""Cached role checks and audited sign-in for the cabinet.
 
 The existing synthetic staff-ID cache simulates badge input. Managed cache
 updates, inactivity expiry, and emergency authorization remain separate work.
@@ -72,8 +72,8 @@ class authorization:
         return allowed
 
 
-class DemoSignIn:
-    """Retain a permitted demo operator and audit sign-in, denial and sign-out.
+class OperatorSession:
+    """Track the signed-in operator and audit sign-in, denial and sign-out.
 
     login() accepts a non-secret synthetic staff ID and requires cached DISPENSE
     permission. Identity is established only after its audit event commits.
@@ -82,7 +82,7 @@ class DemoSignIn:
 
     Persistence errors propagate to the calling workflow. logout() clears identity
     even if its audit fails. Callers must finish/cancel active cabinet transactions
-    before changing users. This is in-memory demo identity, without timed sessions.
+    before changing users. The session is kept in memory.
     """
 
     def __init__(self, authorization_service, audit_store, *, cabinet_id: str):

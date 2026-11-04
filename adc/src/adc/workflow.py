@@ -3,7 +3,7 @@
 import sqlite3
 from dataclasses import dataclass
 
-from .authorization import DemoSignIn
+from .authorization import OperatorSession
 from .controller import TransitionRejected
 from .states import FaultType
 
@@ -18,7 +18,7 @@ class DispenseWorkflow:
     def __init__(self, cabinets, authorization_service):
         self.cabinets = {cabinet.cabinet_id: cabinet for cabinet in cabinets}
         self.cabinet_id = next(iter(self.cabinets))
-        self._sign_in = DemoSignIn(authorization_service, self.service, cabinet_id=self.cabinet_id)
+        self._sign_in = OperatorSession(authorization_service, self.service, cabinet_id=self.cabinet_id)
         self.transaction_id = None
         self.last_result = None
 
