@@ -19,35 +19,45 @@ class DispensingWindow:
     def __init__(self, root, workflow, delivery=None):
         self.root, self.workflow, self.delivery = root, workflow, delivery
         root.title('ADC | Medication dispensing')
-        root.geometry('1100x850')
-        root.minsize(1100, 850)
+        root.geometry('960x660')
+        root.minsize(920, 640)
         root.configure(bg='#edf2f7')
         style = ttk.Style(root)
         style.theme_use('clam')
-        style.configure('.', font=('Segoe UI', 14), foreground='#102438', background='#edf2f7')
-        style.configure('TButton', padding=(12, 6))
-        style.configure('TLabelframe.Label', font=('Segoe UI', 16, 'bold'))
+        body_font = ('Segoe UI', 11)
+        bold_font = ('Segoe UI', 11, 'bold')
+        style.configure('.', font=body_font, foreground='#102438', background='#edf2f7')
+        style.configure('TLabel', padding=0)
+        style.configure('TButton', padding=(10, 4))
+        style.configure('TLabelframe.Label', font=('Segoe UI', 12, 'bold'))
         style.configure('TEntry', fieldbackground='white', foreground='#102438')
         style.configure('TCombobox', fieldbackground='white', foreground='#102438')
 
-        body = ttk.Frame(root, padding=12)
+        body = ttk.Frame(root, padding=6)
         body.pack(fill='both', expand=True)
         body.columnconfigure(0, weight=1)
-        ttk.Label(body, text='Medication dispensing', font=('Segoe UI', 22, 'bold')).grid(sticky='w')
-        ttk.Label(body, text='SIMULATED HARDWARE  •  Synthetic staff IDs and medication stock').grid(sticky='w', pady=(0, 4))
+        heading = ttk.Frame(body)
+        heading.grid(row=0, sticky='ew')
+        ttk.Label(heading, text='Medication dispensing', font=('Segoe UI', 17, 'bold')).pack(side='left')
+        ttk.Label(heading, text='SIMULATED HARDWARE  •  Synthetic staff IDs and medication stock').pack(
+            side='right')
         self.status = tk.StringVar()
+        self.connection = tk.StringVar()
         status_panel = ttk.Frame(body)
-        status_panel.grid(row=2, sticky='ew', pady=5)
-        ttk.Label(status_panel, textvariable=self.status, font=('Segoe UI', 14, 'bold')).pack(anchor='w')
+        status_panel.grid(row=2, sticky='ew', pady=1)
+        status_line = ttk.Frame(status_panel)
+        status_line.pack(fill='x')
+        ttk.Label(status_line, textvariable=self.status, font=bold_font).pack(side='left')
+        ttk.Label(status_line, textvariable=self.connection).pack(side='right')
         self.alarm = tk.StringVar()
         self.alarm_label = tk.Label(status_panel, textvariable=self.alarm,
-                                    font=('Segoe UI', 14, 'bold'), anchor='w',
-                                    justify='left', wraplength=1020)
+                                    font=bold_font, anchor='w', pady=0,
+                                    justify='left', wraplength=880)
         self.alarm_label.pack(fill='x')
         self.fault_status = tk.StringVar()
         self.fault_label = tk.Label(status_panel, textvariable=self.fault_status,
-                                    font=('Segoe UI', 12), anchor='w',
-                                    justify='left', wraplength=1020)
+                                    font=body_font, anchor='w', pady=0,
+                                    justify='left', wraplength=880)
         self.fault_label.pack(fill='x')
 
         selection = self._panel(body, '1  Select medication and sign in', 3)
@@ -57,11 +67,11 @@ class DispensingWindow:
         }
         self.medication = tk.StringVar(value=next(iter(self.choices)))
         self.selector = ttk.Combobox(selection, textvariable=self.medication,
-                                     values=list(self.choices), state='readonly', width=30, font=('Segoe UI', 14))
-        self.selector.grid(row=0, column=0, sticky='ew', padx=4, pady=6)
+                                     values=list(self.choices), state='readonly', width=30, font=body_font)
+        self.selector.grid(row=0, column=0, sticky='ew', padx=4, pady=2)
         self.selector.bind('<<ComboboxSelected>>', self._select)
         self.badge = tk.StringVar()
-        self.badge_entry = ttk.Entry(selection, textvariable=self.badge, width=22, font=('Segoe UI', 14))
+        self.badge_entry = ttk.Entry(selection, textvariable=self.badge, width=22, font=body_font)
         self.badge_entry.grid(row=0, column=1, sticky='ew', padx=4)
         self.badge_entry.bind('<Return>', lambda event: self._login())
         self.login_button = self._button(selection, 'Sign in', self._login, 0, 2)
@@ -73,7 +83,7 @@ class DispensingWindow:
         ttk.Label(request, textvariable=self.stock).grid(row=0, column=0, columnspan=4, sticky='w', padx=4)
         ttk.Label(request, text='Units requested').grid(row=1, column=0, sticky='w', padx=4)
         self.quantity = tk.StringVar(value='1')
-        self.quantity_entry = ttk.Entry(request, textvariable=self.quantity, width=8, font=('Segoe UI', 14))
+        self.quantity_entry = ttk.Entry(request, textvariable=self.quantity, width=8, font=body_font)
         self.quantity_entry.grid(row=1, column=1, sticky='ew', padx=4)
         self.begin_button = self._button(request, 'Request / unlock', self._begin, 1, 2)
         self.cancel_button = self._button(request, 'Cancel request', self._cancel, 1, 3)
@@ -85,31 +95,29 @@ class DispensingWindow:
         self.close_button = self._button(drawer, 'Close / lock', self._close, 1, 1)
         ttk.Label(drawer, text='Units actually removed').grid(row=2, column=0, sticky='w', padx=4)
         self.actual = tk.StringVar()
-        self.actual_entry = ttk.Entry(drawer, textvariable=self.actual, width=8, font=('Segoe UI', 14))
+        self.actual_entry = ttk.Entry(drawer, textvariable=self.actual, width=8, font=body_font)
         self.actual_entry.grid(row=2, column=1, sticky='ew', padx=4)
         ttk.Label(drawer, text='A sensor would verify this count on a physical cabinet.',
                   wraplength=260).grid(row=2, column=2, sticky='w', padx=4)
         self.confirm_button = self._button(drawer, 'Confirm removal', self._confirm, 2, 3)
-        ttk.Label(drawer, text='Open → remove the requested units → close → enter the actual count → confirm.').grid(
-            row=3, column=0, columnspan=4, sticky='w', padx=4, pady=4)
+        ttk.Label(drawer, text='Open → remove units → close → enter actual count → confirm.',
+                  wraplength=350).grid(row=1, column=2, columnspan=2, sticky='w', padx=4)
 
         result = self._panel(body, '4  Result', 6)
         self.receipt = tk.StringVar(value='No completed dispense in this session.')
-        ttk.Label(result, textvariable=self.receipt, wraplength=1000, justify='left').grid(sticky='w', padx=4)
+        ttk.Label(result, textvariable=self.receipt, wraplength=870, justify='left').grid(sticky='w', padx=4)
         self.message = tk.StringVar(value='Select medication, enter a synthetic badge ID, then sign in.')
         self.message_label = tk.Label(body, textvariable=self.message, bg='#edf2f7', fg='#102438',
-                                     font=('Segoe UI', 14, 'bold'), wraplength=1020, justify='left', anchor='w')
-        self.message_label.grid(row=7, sticky='ew', pady=8)
-        self.connection = tk.StringVar()
-        ttk.Label(body, textvariable=self.connection).grid(row=8, sticky='w')
+                                     font=bold_font, wraplength=880, justify='left', anchor='w', pady=0)
+        self.message_label.grid(row=7, sticky='ew', pady=1)
         root.protocol('WM_DELETE_WINDOW', self._quit)
         self.badge_entry.focus_set()
         self._tick()
 
     @staticmethod
     def _panel(body, title, row):
-        panel = ttk.LabelFrame(body, text=title, padding=5)
-        panel.grid(row=row, sticky='ew', pady=3)
+        panel = ttk.LabelFrame(body, text=title, padding=2)
+        panel.grid(row=row, sticky='ew', pady=1)
         for column in range(4):
             panel.columnconfigure(column, weight=1)
         return panel
@@ -117,8 +125,8 @@ class DispensingWindow:
     @staticmethod
     def _button(parent, text, action, row, column):
         button = ttk.Button(parent, text=text, command=action)
-        parent.rowconfigure(row, minsize=54)
-        button.grid(row=row, column=column, sticky='nsew', padx=4, pady=2)
+        parent.rowconfigure(row, minsize=48)
+        button.grid(row=row, column=column, sticky='nsew', padx=4)
         return button
 
     def _message(self, text, error=False):
