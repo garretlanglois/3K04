@@ -1,9 +1,4 @@
-"""HMS communication interface and replaceable communication adapters.
-
-TODO: Define the contract for sending events, receiving configuration, handling
-acknowledgements, and reporting connection status. Begin with a mock adapter;
-keep the planned ZeroMQ protocol details separate from cabinet-operation rules.
-"""
+"""Deliver saved ADC events to the HMS."""
 
 from typing import Protocol
 import json
@@ -12,7 +7,7 @@ from dataclasses import asdict
 from urllib.request import Request, urlopen
 from urllib.error import URLError
 
-from .models import Fault
+from .models import Fault, InventoryTransaction
 from .storage import FaultStore, InventoryStore
 
 
@@ -43,6 +38,20 @@ def deliver_pending(store: FaultStore, sender: FaultSender) -> int:
     return delivered
 
 
+def _fault_payload(fault: Fault) -> dict:
+    payload = asdict(fault)
+    payload.update(event_type='FAULT', fault_type=fault.fault_type.name,
+                   detected_at=fault.detected_at.isoformat())
+    return payload
+
+
+def _transaction_payload(transaction: InventoryTransaction) -> dict:
+    payload = asdict(transaction)
+    payload.update(event_id=transaction.transaction_id, event_type=transaction.operation,
+                   timestamp=transaction.timestamp.isoformat())
+    return payload
+
+
 class HttpSender:
     """Small replaceable JSON transport. Pair with adc.mock_hms for a local demo.
 
@@ -63,11 +72,7 @@ class HttpSender:
             return None
 
     def send_fault(self, fault):
-        payload = asdict(fault)
-        payload['fault_type'] = fault.fault_type.name
-        payload['detected_at'] = fault.detected_at.isoformat()
-        payload['event_type'] = 'FAULT'
-        return self.send_event(payload)
+        return self.send_event(_fault_payload(fault))
 
 
 class DeliveryWorker:
@@ -102,27 +107,20 @@ class DeliveryWorker:
             faults = FaultStore(self.fault_path)
             inventory = InventoryStore(self.inventory_path)
             while not self._stop.is_set():
-                successful = True
-                for fault in faults.pending()[:100]:
-                    payload = asdict(fault)
-                    payload.update(event_type='FAULT', fault_type=fault.fault_type.name,
-                                   detected_at=fault.detected_at.isoformat())
-                    if not self._send(payload, faults.acknowledge):
-                        successful = False
-                        break
+                successful = all(
+                    self._send(_fault_payload(fault), faults.acknowledge)
+                    for fault in faults.pending()[:100]
+                )
                 if successful:
-                    for transaction in inventory.pending_transactions()[:100]:
-                        payload = asdict(transaction)
-                        payload.update(event_id=transaction.transaction_id, event_type=transaction.operation,
-                                       timestamp=transaction.timestamp.isoformat())
-                        if not self._send(payload, inventory.acknowledge_transaction):
-                            successful = False
-                            break
+                    successful = all(
+                        self._send(_transaction_payload(transaction), inventory.acknowledge_transaction)
+                        for transaction in inventory.pending_transactions()[:100]
+                    )
                 if successful:
-                    for payload in inventory.pending_events()[:100]:
-                        if not self._send(payload, inventory.acknowledge_event):
-                            successful = False
-                            break
+                    successful = all(
+                        self._send(payload, inventory.acknowledge_event)
+                        for payload in inventory.pending_events()[:100]
+                    )
                 self._stop.wait(0.2 if successful else 10)
         except Exception:
             self.online = False

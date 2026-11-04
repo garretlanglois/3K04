@@ -6,13 +6,6 @@ from pathlib import Path
 EST = timezone(timedelta(hours=-5), "EST")
 
 
-# Logging Levels
-# DEBUG: Detailed information, typically of interest only when diagnosing problems.
-# INFO: Confirmation that things are working as expected.
-# WARNING: An indication that something unexpected happened, or indicative of some problem in the near future
-# ERROR: Due to a more serious problem, the software has not been able to perform some function.
-# CRITICAL: A serious error, indicating that the program itself may be unable to continue running.  
-
 def configure_logging(log_directory: Path | None = None) -> logging.Logger:
     logger = logging.getLogger("adc")
     for handler in logger.handlers:
