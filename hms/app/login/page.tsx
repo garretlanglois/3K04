@@ -57,7 +57,7 @@ function DemoAccounts() {
       className="border-2 border-black bg-amber-100 p-4 text-black shadow-lg"
     >
       <h2 id="demo-accounts-heading" className="font-semibold">
-        Demo accounts<
+        Demo accounts
       </h2>
       <p className="mb-3 text-xs">
         Test profiles for each HMS user type, for demonstration only.
