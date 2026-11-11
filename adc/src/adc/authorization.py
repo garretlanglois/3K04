@@ -91,9 +91,11 @@ class OperatorSession:
         self.select_cabinet(audit_store, cabinet_id=cabinet_id)
 
     def select_cabinet(self, audit_store, *, cabinet_id: str) -> None:
-        """Route subsequent audit events to this cabinet while retaining the operator."""
+        """Changing cabinets revokes identity before routing subsequent audit events."""
         if not isinstance(cabinet_id, str) or not cabinet_id.strip():
             raise ValueError('cabinet_id must be a nonempty string')
+        if hasattr(self, '_cabinet_id') and cabinet_id != self._cabinet_id:
+            self.logout()
         self._audit = audit_store
         self._cabinet_id = cabinet_id
 

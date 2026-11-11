@@ -78,32 +78,179 @@ class ADCTests(unittest.TestCase):
         self.assertIsNone(flow.snapshot()['result'])
         self.assertEqual(self.restart().snapshot()['stock'], 38)
 
-    def test_one_sign_in_allows_repeat_dispenses_and_medication_switching(self):
+    def complete_dispense(self, quantity=2):
+        self.flow.begin(quantity)
+        self.flow.open_drawer()
+        self.flow.close_drawer()
+        return self.flow.confirm(quantity)
+
+    def test_each_cabinet_contains_all_medications_with_independent_stock(self):
+        expected = (('DEMO-ACET', 'Acetaminophen', 40, 5),
+                    ('DEMO-IBU', 'Ibuprofen', 30, 4),
+                    ('DEMO-VITC', 'Vitamin C', 25, 10))
+        self.assertEqual(self.flow.cabinet_options(), ('CAB1', 'CAB2', 'CAB3'))
+        for cabinet_id in self.flow.cabinet_options():
+            self.flow.select(cabinet_id)
+            self.assertEqual(self.flow.medication_options(), tuple((key, name) for key, name, _, _ in expected))
+            for key, name, stock, limit in expected:
+                self.flow.select_medication(key)
+                data = self.flow.snapshot()
+                self.assertEqual((data['cabinet_id'], data['medication_id'], data['medication'],
+                                  data['stock'], data['limit']), (cabinet_id, key, name, stock, limit))
+
+    def test_one_sign_in_allows_repeat_dispenses_and_medication_switching_within_adc(self):
         flow = self.flow
         flow.login(NURSE)
-        for cabinet_id, expected_stock in (('CAB1', 38), ('CAB1', 36), ('CAB2', 28)):
-            if flow.cabinet_id != cabinet_id:
-                flow.select(cabinet_id)
-                self.assertIsNone(flow.snapshot()['result'])
+        for medication_id, expected_stock in (('DEMO-ACET', 38), ('DEMO-ACET', 36),
+                                               ('DEMO-IBU', 28), ('DEMO-VITC', 23)):
+            flow.select_medication(medication_id)
+            self.assertIsNone(flow.snapshot()['result'])
             self.assertEqual(flow.user_id, NURSE)
-            flow.begin(2)
-            flow.open_drawer()
-            flow.close_drawer()
-            with self.assertRaises(TransitionRejected):
-                flow.select('CAB3')
-            self.assertEqual(flow.confirm(2).quantity_after, expected_stock)
-
+            result = self.complete_dispense()
+            self.assertEqual((result.cabinet_id, result.medication_id, result.quantity_after),
+                             ('CAB1', medication_id, expected_stock))
         events = self.inventory.pending_events()
         sign_ins = [event for event in events if event['event_type'] == 'AUTHENTICATION']
         self.assertEqual(len(sign_ins), 1)
         requests = [event for event in events if event['event_type'] == 'REQUEST_AUTHORIZED']
-        self.assertEqual([(event['cabinet_id'], event['user_id']) for event in requests],
-                         [('CAB1', NURSE), ('CAB1', NURSE), ('CAB2', NURSE)])
+        self.assertEqual([(e['cabinet_id'], e['medication_id'], e['user_id']) for e in requests],
+                         [('CAB1', key, NURSE) for key in ('DEMO-ACET', 'DEMO-ACET', 'DEMO-IBU', 'DEMO-VITC')])
+        restarted = self.restart()
+        for cabinet_id in restarted.cabinet_options():
+            restarted.select(cabinet_id)
+            for medication_id, expected_stock in (('DEMO-ACET', 36), ('DEMO-IBU', 28), ('DEMO-VITC', 23)):
+                restarted.select_medication(medication_id)
+                original = {'DEMO-ACET': 40, 'DEMO-IBU': 30, 'DEMO-VITC': 25}[medication_id]
+                self.assertEqual(restarted.snapshot()['stock'], expected_stock if cabinet_id == 'CAB1' else original)
 
-        flow.logout()
+    def test_changing_adc_requires_fresh_sign_in_and_audits_the_original_cabinet(self):
+        flow = self.flow
+        flow.login(NURSE)
+        self.complete_dispense()
+        flow.select('CAB2')
+        self.assertIsNone(flow.user_id)
+        self.assertIsNone(flow.snapshot()['result'])
+        self.assertIsNone(flow.transaction_id)
+        with self.assertRaises(PermissionError):
+            flow.begin(2)
+        self.assertTrue(flow.cabinet.drawer_status()['locked'])
+        flow.login(NURSE)
+        result = self.complete_dispense()
+        self.assertEqual((result.cabinet_id, result.medication_id, result.quantity_after), ('CAB2', 'DEMO-ACET', 38))
         flow.select('CAB1')
         with self.assertRaises(PermissionError):
             flow.begin(2)
+        events = self.inventory.pending_events()
+        session_events = [(e['event_type'], e['cabinet_id'], e['user_id']) for e in events
+                          if e['event_type'] in ('AUTHENTICATION', 'SIGN_OUT')]
+        self.assertEqual(session_events, [('AUTHENTICATION', 'CAB1', NURSE), ('SIGN_OUT', 'CAB1', NURSE),
+                                         ('AUTHENTICATION', 'CAB2', NURSE), ('SIGN_OUT', 'CAB2', NURSE)])
+
+    def test_active_request_blocks_both_selectors_and_direct_service_selection(self):
+        self.start_dispense()
+        for action in (lambda: self.flow.select('CAB2'),
+                       lambda: self.flow.select_medication('DEMO-IBU'),
+                       lambda: self.flow.service.select_medication('DEMO-VITC')):
+            with self.assertRaises(TransitionRejected):
+                action()
+        self.assertEqual(self.flow.cabinet_id, 'CAB1')
+        self.assertEqual(self.flow.snapshot()['medication_id'], 'DEMO-ACET')
+        self.assertEqual(self.flow.user_id, NURSE)
+        self.flow.open_drawer()
+        self.flow.close_drawer()
+        self.assertEqual(self.flow.confirm(2).quantity_after, 38)
+
+    def test_invalid_selection_preserves_session_and_selected_inventory(self):
+        self.flow.login(NURSE)
+        with self.assertRaises(ValueError):
+            self.flow.select('UNKNOWN')
+        with self.assertRaises(ValueError):
+            self.flow.select_medication('UNKNOWN')
+        self.flow.select('CAB1')
+        self.assertEqual(self.flow.user_id, NURSE)
+        self.assertEqual(self.flow.snapshot()['medication_id'], 'DEMO-ACET')
+        self.assertEqual(self.complete_dispense().quantity_after, 38)
+
+    def test_cabinet_change_clears_identity_even_when_sign_out_cannot_be_saved(self):
+        self.flow.login(NURSE)
+        with patch.object(self.inventory, 'record_event', side_effect=sqlite3.OperationalError('Unavailable')):
+            with self.assertRaises(sqlite3.OperationalError):
+                self.flow.select('CAB2')
+        self.assertIsNone(self.flow.user_id)
+        self.assertEqual(self.flow.cabinet_id, 'CAB1')
+        self.assertIs(self.flow.cabinet.state, State.FAULT)
+        self.flow.select('CAB2')
+        with self.assertRaises(PermissionError):
+            self.flow.begin(2)
+
+    def test_existing_single_medication_inventory_is_extended_without_resetting_stock(self):
+        from adc.app import Acetaminophen, Ibuprofen, VitaminC
+        path = self.inventory_path.with_name('legacy.sqlite3')
+        with closing(InventoryStore(path)) as store:
+            for record in (Acetaminophen(17, cabinet_id='CAB1'), Ibuprofen(12, cabinet_id='CAB2'),
+                           VitaminC(9, cabinet_id='CAB3')):
+                store.register(record)
+            flow = self.new_workflow(self.faults, store)
+            for cabinet_id, old_medication, old_count in (('CAB1', 'DEMO-ACET', 17),
+                                                         ('CAB2', 'DEMO-IBU', 12),
+                                                         ('CAB3', 'DEMO-VITC', 9)):
+                flow.select(cabinet_id)
+                self.assertEqual(len(flow.medication_options()), 3)
+                flow.select_medication(old_medication)
+                self.assertEqual(flow.snapshot()['stock'], old_count)
+
+    def test_unresolved_nondefault_medication_blocks_whole_cabinet_after_restart(self):
+        self.flow.select_medication('DEMO-IBU')
+        transaction_id = self.start_dispense()
+        self.flow.open_drawer()
+        restarted = self.restart()
+        self.assertIs(restarted.cabinet.state, State.FAULT)
+        restarted.login(NURSE)
+        with self.assertRaises(TransitionRejected):
+            restarted.begin(1)
+        with self.assertRaises(ValueError):
+            restarted.service.reconcile(transaction_id, 28, user_id=PHARMACIST, reason='Count')
+        restarted.select_medication('DEMO-IBU')
+        restarted.service.reconcile(transaction_id, 28, user_id=PHARMACIST, reason='Count')
+        self.assertIs(restarted.cabinet.recover(TECHNICIAN), State.NORMAL)
+        self.assertEqual(restarted.snapshot()['stock'], 28)
+        restarted.select_medication('DEMO-ACET')
+        self.assertEqual(restarted.snapshot()['stock'], 40)
+
+    def test_selected_medication_limits_and_transaction_matching_are_enforced(self):
+        self.flow.login(NURSE)
+        self.flow.select_medication('DEMO-IBU')
+        with self.assertRaises(ValueError):
+            self.flow.begin(5)
+        result = self.complete_dispense(4)
+        self.flow.select_medication('DEMO-VITC')
+        with self.assertRaises(ValueError):
+            self.flow.service.confirm(result.transaction_id, 4, user_id=NURSE)
+        self.assertEqual(self.flow.snapshot()['stock'], 25)
+        self.assertEqual(self.complete_dispense(10).quantity_after, 15)
+
+    def test_console_status_lists_every_medication_without_changing_selection(self):
+        from adc.app import _monitor
+        self.flow.select_medication('DEMO-IBU')
+        output = StringIO()
+        with redirect_stdout(output), patch('adc.app.time.sleep', side_effect=StopIteration):
+            with self.assertRaises(StopIteration):
+                _monitor(list(self.flow.cabinets.values()), None, self.logger)
+        lines = output.getvalue().splitlines()
+        status_lines = [line for line in lines if line.startswith('ADC state:')]
+        self.assertEqual(len(status_lines), 9)
+        for cabinet_id in self.flow.cabinet_options():
+            for medication in ('Acetaminophen', 'Ibuprofen', 'Vitamin C'):
+                self.assertTrue(any(f'ADC={cabinet_id} | {medication}:' in line for line in status_lines))
+        self.assertEqual(self.flow.snapshot()['medication_id'], 'DEMO-IBU')
+
+    def test_recovery_validates_unselected_medication_inventory_too(self):
+        self.flow.cabinet.report_fault(FaultType.INVENTORY_FAULT, 'Check cabinet stock')
+        with self.inventory._db:
+            self.inventory._db.execute("DELETE FROM inventory WHERE cabinet_id = 'CAB1' AND medication_id = 'DEMO-VITC'")
+        with self.assertRaises(ValueError):
+            self.flow.cabinet.recover(TECHNICIAN)
+        self.assertIs(self.flow.cabinet.state, State.FAULT)
 
     def test_invalid_badges_and_quantities_do_not_grant_access(self):
         for badge in ('UNKNOWN', TECHNICIAN, 'TEST-NURSE-003'):

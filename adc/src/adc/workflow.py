@@ -38,10 +38,12 @@ class DispenseWorkflow:
     def user_id(self):
         return self.sign_in.user_id
 
-    def cabinet_options(self) -> tuple[tuple[str, str], ...]:
-        """Return cabinet IDs and medication names for the selector."""
-        return tuple((key, cabinet.dispensing.inventory.medication_name)
-                     for key, cabinet in self.cabinets.items())
+    def cabinet_options(self) -> tuple[str, ...]:
+        """Return the available ADC identifiers, independently of medications."""
+        return tuple(self.cabinets)
+
+    def medication_options(self) -> tuple[tuple[str, str], ...]:
+        return self.service.medication_options()
 
     def _durable(self, action, *args, **kwargs):
         try:
@@ -70,11 +72,19 @@ class DispenseWorkflow:
 
     def select(self, cabinet_id):
         if self.active:
-            raise TransitionRejected('Finish or cancel the active request before selecting another medication')
+            raise TransitionRejected('Finish or cancel the active request before selecting another cabinet')
         if cabinet_id not in self.cabinets:
             raise ValueError('Unknown cabinet')
-        self.sign_in.select_cabinet(self.cabinets[cabinet_id].dispensing, cabinet_id=cabinet_id)
+        if cabinet_id == self.cabinet_id:
+            return
+        self._durable(self.sign_in.select_cabinet, self.cabinets[cabinet_id].dispensing,
+                      cabinet_id=cabinet_id)
         self.cabinet_id = cabinet_id
+        self.transaction_id = None
+        self.last_result = None
+
+    def select_medication(self, medication_id):
+        self._durable(self.service.select_medication, medication_id)
         self.transaction_id = None
         self.last_result = None
 
@@ -167,7 +177,8 @@ class DispenseWorkflow:
         request = self.request
         open_requests = self._durable(self.service.open_requests)
         return {
-            'cabinet_id': self.cabinet_id, 'medication': inventory.medication_name,
+            'cabinet_id': self.cabinet_id, 'medication_id': inventory.medication_id,
+            'medication': inventory.medication_name,
             'stock': inventory.quantity, 'limit': inventory.max_dispense,
             'mode': self.cabinet.state.name, 'user_id': self.user_id,
             'drawer': self.cabinet.drawer_status(),

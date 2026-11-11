@@ -21,29 +21,30 @@ T_TELEM = 10  # Seconds between status updates, from the requirements constants.
 class Acetaminophen(InventoryRecord):
     """Synthetic demonstration stock; counts/limits are example configuration."""
 
-    def __init__(self, quantity=40):
-        super().__init__('DEMO-ACET', 'Acetaminophen', 'CAB1', quantity, max_dispense=5)
+    def __init__(self, quantity=40, *, cabinet_id='CAB1'):
+        super().__init__('DEMO-ACET', 'Acetaminophen', cabinet_id, quantity, max_dispense=5)
 
 
 class Ibuprofen(InventoryRecord):
-    def __init__(self, quantity=30):
-        super().__init__('DEMO-IBU', 'Ibuprofen', 'CAB2', quantity, max_dispense=4)
+    def __init__(self, quantity=30, *, cabinet_id='CAB1'):
+        super().__init__('DEMO-IBU', 'Ibuprofen', cabinet_id, quantity, max_dispense=4)
 
 
 class VitaminC(InventoryRecord):
-    def __init__(self, quantity=25):
-        super().__init__('DEMO-VITC', 'Vitamin C', 'CAB3', quantity, max_dispense=10)
+    def __init__(self, quantity=25, *, cabinet_id='CAB1'):
+        super().__init__('DEMO-VITC', 'Vitamin C', cabinet_id, quantity, max_dispense=10)
 
 
 def create_cabinets(logger, fault_store, inventory_store, authorization_service):
-    """Create the demo medication instances, each in its own ADC/drawer."""
+    """Create three independent ADCs, each stocked with all demo medications."""
     cabinets = []
-    for medication in (Acetaminophen(), Ibuprofen(), VitaminC()):
+    for cabinet_id in ('CAB1', 'CAB2', 'CAB3'):
+        medications = [kind(cabinet_id=cabinet_id) for kind in (Acetaminophen, Ibuprofen, VitaminC)]
         hardware = SimulatedDrawers(logger)
         hardware.add_drawer(Drawer())
         cabinet = CabinetStateMachine(hardware, logger,
-                                      cabinet_id=medication.cabinet_id, store=fault_store)
-        cabinet.dispensing = Dispensing(medication, inventory_store, cabinet, authorization_service)
+                                      cabinet_id=cabinet_id, store=fault_store)
+        cabinet.dispensing = Dispensing(medications, inventory_store, cabinet, authorization_service)
         if cabinet.state is State.SELF_TEST:
             cabinet.run_self_test()
         cabinets.append(cabinet)
@@ -106,17 +107,18 @@ def _monitor(cabinets, delivery, logger) -> None:
         if current_status >= next_status:
             for cabinet in cabinets:
                 try:
-                    inventory = cabinet.dispensing.refresh()
+                    inventories = cabinet.dispensing.inventory_snapshot()
                 except (sqlite3.Error, OSError, ValueError) as exc:
                     cabinet.report_fault(FaultType.STORAGE_FAULT, f'Unable to read inventory: {exc}')
                     continue
-                print(f'ADC state: {cabinet.state.name} | ADC={cabinet.cabinet_id} | '
-                      f'{inventory.medication_name}: {inventory.quantity} units'
-                      f'{" (UNVERIFIED; quantity confirmation/reconciliation required)" if cabinet.dispensing.inventory_uncertain else ""}',
-                      flush=True)
-                logger.info('ADC %s state: %s | medication=%s | stock=%s',
-                            cabinet.cabinet_id, cabinet.state.name,
-                            inventory.medication_id, inventory.quantity)
+                for inventory in inventories:
+                    print(f'ADC state: {cabinet.state.name} | ADC={cabinet.cabinet_id} | '
+                          f'{inventory.medication_name}: {inventory.quantity} units'
+                          f'{" (UNVERIFIED; quantity confirmation/reconciliation required)" if cabinet.dispensing.inventory_uncertain else ""}',
+                          flush=True)
+                    logger.info('ADC %s state: %s | medication=%s | stock=%s',
+                                cabinet.cabinet_id, cabinet.state.name,
+                                inventory.medication_id, inventory.quantity)
             print('HMS: ' + ('online' if delivery and delivery.online else 'offline; events retained'), flush=True)
             next_status = current_status + T_TELEM
         time.sleep(0.1)

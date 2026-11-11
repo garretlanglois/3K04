@@ -1,0 +1,42 @@
+{
+  "reviewedOn": "2026-11-11",
+  "sourceDirectory": "../..",
+  "scope": "All PDFs directly in workspace root; filenames and paths relative to this manifest",
+  "files": [
+    {
+      "file": "../../best-practices.pdf",
+      "pages": 4,
+      "sha256": "fb667b7ba39988accbd62623b7ca586d07ea5c44fb5a249078f4901daa810357"
+    },
+    {
+      "file": "../../deliverable-1.pdf",
+      "pages": 3,
+      "sha256": "92cecd667038e93a240c5b747a52f8aeeb2826d33853706bc135e238dd8f6288"
+    },
+    {
+      "file": "../../deliverable-2.pdf",
+      "pages": 3,
+      "sha256": "20881e1e82d8f72a88cde4e0f3e98f2ce6dc46f7a9546d293a3994d55a5cc6a9"
+    },
+    {
+      "file": "../../deliverable-3.pdf",
+      "pages": 5,
+      "sha256": "3453f74e08dff553dff0c64240e7019f00e15350863f2fcfcad228c8e88eb3aa"
+    },
+    {
+      "file": "../../part-a.pdf",
+      "pages": 6,
+      "sha256": "6f289fff091b4e67bf8ccf3cd4bd4b566dc4e11f62c770cfc6e1812e054064c7"
+    },
+    {
+      "file": "../../part-b.pdf",
+      "pages": 6,
+      "sha256": "852e974adef254b3d7d03e2b067faae1b2fadaa2219c165e20f03e7d76f28734"
+    },
+    {
+      "file": "../../project-overview.pdf",
+      "pages": 3,
+      "sha256": "8b349472abfe9fb0ee571bcb7090c1b841dd7b2a09f2c6a0e2ffea0efb812460"
+    }
+  ]
+}

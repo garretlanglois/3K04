@@ -5,13 +5,23 @@
 ## Normal operation
 
 The medication subclasses and `create_cabinets()` remain in `adc.app`. Each ADC
-has one drawer, its own mode and one configured medication. `InventoryRecord`
-is still the base class; saved SQLite counts override template starting counts.
+has one shared simulated drawer, its own mode, and all three example medications:
+acetaminophen, ibuprofen, and vitamin C. Each medication has independent stock
+and a dispense limit within each ADC. `InventoryRecord` remains the base class;
+saved SQLite counts override template starting counts. Existing inventory is
+preserved, and missing cabinet/medication combinations are seeded at startup.
+
+The UI selects the ADC and medication separately. A sign-in belongs to the
+selected ADC: switching ADCs signs the operator out and requires a new sign-in,
+including when returning to a previously used ADC. Switching medications within
+the same ADC keeps the sign-in. Both selectors are blocked during active access.
+Only one active/unresolved operation is allowed per ADC, across all medications.
 
 With a configured controller (`cabinet`) and its `dispensing` service:
 
 ```python
 service = cabinet.dispensing
+service.select_medication('DEMO-IBU')
 request = service.begin(2, user_id='TEST-NURSE-001')
 transaction_id = request['transaction_id']
 
@@ -52,7 +62,10 @@ An intent saved before any possible access can be cancelled on startup.
 
 An unresolved request blocks new standard operations and recovery. The last
 recorded stock remains visible but is unverified until reconciliation. Inspect
-`service.open_requests()` to find affected requests.
+`service.open_requests()` to find affected requests. Select the affected
+medication with `service.select_medication(request['medication_id'])` before
+reconciliation. An unresolved operation blocks dispensing for the entire ADC,
+and recovery validates all configured medications.
 
 After clearing hardware failures and closing the drawer, an authorized stock
 manager confirms a physical count:

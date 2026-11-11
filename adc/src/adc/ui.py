@@ -60,23 +60,27 @@ class DispensingWindow:
                                     justify='left', wraplength=880)
         self.fault_label.pack(fill='x')
 
-        selection = self._panel(body, '1  Select medication and sign in', 3)
-        self.choices = {
-            f'{medication} — {cabinet_id}': cabinet_id
-            for cabinet_id, medication in workflow.cabinet_options()
-        }
-        self.medication = tk.StringVar(value=next(iter(self.choices)))
+        selection = self._panel(body, '1  Select cabinet, medication and sign in', 3)
+        self.cabinet = tk.StringVar(value=workflow.cabinet_id)
+        self.cabinet_selector = ttk.Combobox(selection, textvariable=self.cabinet,
+                                           values=workflow.cabinet_options(), state='readonly',
+                                           width=12, font=body_font)
+        self.cabinet_selector.grid(row=0, column=0, sticky='ew', padx=4, pady=2)
+        self.cabinet_selector.bind('<<ComboboxSelected>>', self._select_cabinet)
+        self.medication = tk.StringVar()
         self.selector = ttk.Combobox(selection, textvariable=self.medication,
-                                     values=list(self.choices), state='readonly', width=30, font=body_font)
-        self.selector.grid(row=0, column=0, sticky='ew', padx=4, pady=2)
+                                     state='readonly', width=24, font=body_font)
+        self.selector.grid(row=0, column=1, sticky='ew', padx=4, pady=2)
         self.selector.bind('<<ComboboxSelected>>', self._select)
+        self._sync_selection()
         self.badge = tk.StringVar()
         self.badge_entry = ttk.Entry(selection, textvariable=self.badge, width=22, font=body_font)
-        self.badge_entry.grid(row=0, column=1, sticky='ew', padx=4)
+        self.badge_entry.grid(row=1, column=0, columnspan=2, sticky='ew', padx=4)
         self.badge_entry.bind('<Return>', lambda event: self._login())
-        self.login_button = self._button(selection, 'Sign in', self._login, 0, 2)
-        self.logout_button = self._button(selection, 'Sign out', self._logout, 0, 3)
-        ttk.Label(selection, text='Badge example: TEST-NURSE-001').grid(row=1, column=0, columnspan=4, sticky='w', padx=4)
+        self.login_button = self._button(selection, 'Sign in', self._login, 1, 2)
+        self.logout_button = self._button(selection, 'Sign out', self._logout, 1, 3)
+        ttk.Label(selection, text='Badge: TEST-NURSE-001 | Changing ADC signs you out.').grid(
+            row=0, column=2, columnspan=2, sticky='w', padx=4)
 
         request = self._panel(body, '2  Request access', 4)
         self.stock = tk.StringVar()
@@ -106,7 +110,7 @@ class DispensingWindow:
         result = self._panel(body, '4  Result', 6)
         self.receipt = tk.StringVar(value='No completed dispense in this session.')
         ttk.Label(result, textvariable=self.receipt, wraplength=870, justify='left').grid(sticky='w', padx=4)
-        self.message = tk.StringVar(value='Select medication, enter a synthetic badge ID, then sign in.')
+        self.message = tk.StringVar(value='Select an ADC and medication, enter a synthetic badge ID, then sign in.')
         self.message_label = tk.Label(body, textvariable=self.message, bg='#edf2f7', fg='#102438',
                                      font=bold_font, wraplength=880, justify='left', anchor='w', pady=0)
         self.message_label.grid(row=7, sticky='ew', pady=1)
@@ -142,8 +146,21 @@ class DispensingWindow:
             self._message(message)
         self._refresh()
 
+    def _sync_selection(self):
+        self.cabinet.set(self.workflow.cabinet_id)
+        self.choices = {name: key for key, name in self.workflow.medication_options()}
+        self.selector.configure(values=list(self.choices))
+        self.medication.set(self.workflow.service.inventory.medication_name)
+
+    def _select_cabinet(self, event=None):
+        self._action(lambda: self.workflow.select(self.cabinet.get()),
+                     'Cabinet selected. Sign in to dispense from this ADC.')
+        self.quantity.set('1')
+        self.actual.set('')
+        self.badge.set('')
+
     def _select(self, event=None):
-        self._action(lambda: self.workflow.select(self.choices[self.medication.get()]),
+        self._action(lambda: self.workflow.select_medication(self.choices[self.medication.get()]),
                      'Medication selected.')
         self.quantity.set('1')
         self.actual.set('')
@@ -191,6 +208,7 @@ class DispensingWindow:
                 self._enable(widget, False)
             return
         self._refresh_alerts()
+        self._sync_selection()
         request = data['request']
         active = request is not None and request.status == 'ACTIVE'
         signed_in = data['user_id'] is not None
@@ -206,6 +224,7 @@ class DispensingWindow:
         progress = f"{request.status} — requested {request.requested_quantity} units" if request else 'No current request'
         self.drawer_status.set(f'{position} / {lock}  |  {progress}')
         self.selector.configure(state='disabled' if active else 'readonly')
+        self.cabinet_selector.configure(state='disabled' if active else 'readonly')
         self._enable(self.badge_entry, not signed_in)
         self._enable(self.login_button, not signed_in)
         self._enable(self.logout_button, signed_in and not active)

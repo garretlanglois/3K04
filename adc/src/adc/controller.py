@@ -451,22 +451,27 @@ class Dispensing:
     SQLite saves the new stock and transaction in the same commit.
     """
 
-    def __init__(self, inventory: InventoryRecord, store: InventoryStore,
+    def __init__(self, inventory: InventoryRecord | list[InventoryRecord], store: InventoryStore,
                  cabinet: CabinetStateMachine, authorization_service):
-        if not isinstance(inventory, InventoryRecord):
-            raise TypeError('Expected an InventoryRecord or medication subclass')
-        if inventory.cabinet_id != cabinet.cabinet_id:
+        records = [inventory] if isinstance(inventory, InventoryRecord) else list(inventory)
+        if not records or any(not isinstance(record, InventoryRecord) for record in records):
+            raise TypeError('Expected one or more InventoryRecords or medication subclasses')
+        if any(record.cabinet_id != cabinet.cabinet_id for record in records):
             raise ValueError('Inventory must belong to this ADC')
-        self.inventory = inventory
+        self._inventories = {record.medication_id: record for record in records}
+        if len(self._inventories) != len(records):
+            raise ValueError('Medication IDs must be unique within an ADC')
+        self.inventory = records[0]
         self._store = store
         self.cabinet = cabinet
         self.authorization = authorization_service
-        self._cabinet_id = inventory.cabinet_id
-        self._medication_id = inventory.medication_id
+        self._cabinet_id = cabinet.cabinet_id
+        self._medication_id = self.inventory.medication_id
         self.last_transaction_id: str | None = None
         self._active_id: str | None = None
         self.inventory_uncertain = False
-        self._store.register(inventory)
+        for record in records:
+            self._store.register(record)
         self.refresh()
         # Reopening the app never repeats an unlock command.
         for request in self.open_requests():
@@ -475,6 +480,25 @@ class Dispensing:
                 self._store.set_outcome(request['transaction_id'], status, 'Application restarted')
         if self.open_requests():
             self.cabinet.report_fault(FaultType.INVENTORY_FAULT, 'Interrupted transaction needs stock reconciliation')
+
+    def medication_options(self) -> tuple[tuple[str, str], ...]:
+        """Return the medication IDs and labels stocked by this cabinet."""
+        return tuple((key, record.medication_name) for key, record in self._inventories.items())
+
+    def inventory_snapshot(self) -> tuple[InventoryRecord, ...]:
+        """Read every medication's current stock without changing selection."""
+        return tuple(self._store.get(self._cabinet_id, key) for key in self._inventories)
+
+    def select_medication(self, medication_id: str) -> None:
+        """Change the selected stock record only when no access request is active."""
+        if medication_id not in self._inventories:
+            raise ValueError('Unknown medication for this ADC')
+        if self._active_id is not None or any(r['status'] == 'ACTIVE' for r in self.open_requests()):
+            raise TransitionRejected('Finish or cancel the active request before selecting another medication')
+        self._store.get(self._cabinet_id, medication_id)  # Validate before changing selection.
+        self._medication_id = medication_id
+        self.inventory = self._inventories[medication_id]
+        self.refresh()
 
     @property
     def active_transaction_id(self) -> str | None:
@@ -636,6 +660,7 @@ class Dispensing:
 
     def validate_recovery(self):
         try:
+            self.inventory_snapshot()
             self.refresh()
             if self.open_requests():
                 raise TransitionRejected('Reconcile interrupted transactions before recovery')
