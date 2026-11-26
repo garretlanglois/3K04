@@ -82,6 +82,17 @@ inventory/storage, the absence of unresolved requests, cleared hardware signals,
 and closed/locked feedback, records actor acknowledgement, then runs self-test.
 Do not put patient names or clinical details in free-text reasons.
 
+Maintenance entry requires reliable feedback confirming the cabinet is closed
+and locked before the mode changes. An open cabinet is rejected. A closed,
+unlocked cabinet receives a lock command; delayed feedback requires monitoring
+and retrying, without entering Maintenance or restarting the command's deadline.
+
+Recovery checks both SQLite stores with `PRAGMA quick_check`, reads the required
+tables and commits a small timestamp in each store's `storage_health` table.
+The probes preserve stock and transaction history. Faults are cleared only after
+both checks pass, including when completing maintenance without existing faults.
+A failed recovery stays in Fault; the numbered attempt retains its outcome.
+
 ## Audit history
 
 `cabinet_id` identifies the cabinet and its shared drawer; there is one identifier

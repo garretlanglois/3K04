@@ -14,7 +14,7 @@ from adc.authorization import authorization
 from adc.communication import deliver_pending
 from adc.controller import TransitionRejected
 from adc.hardware import Drawer
-from adc.states import FaultType, State
+from adc.states import Event, FaultType, State
 from adc.storage import FaultStore, InventoryStore
 from adc.workflow import DispenseWorkflow
 
@@ -314,6 +314,7 @@ class ADCTests(unittest.TestCase):
         self.assert_no_stock_change()
         with self.assertRaises(TransitionRejected):
             flow.cabinet.recover(TECHNICIAN)
+        self.assertIs(flow.cabinet.state, State.FAULT)
         flow.service.reconcile(transaction_id, 39, user_id=PHARMACIST, reason='Physical count')
         self.assertIs(flow.cabinet.recover(TECHNICIAN), State.NORMAL)
         self.assertEqual(flow.snapshot()['stock'], 39)
@@ -388,3 +389,135 @@ class ADCTests(unittest.TestCase):
         self.assertEqual(deliver_pending(self.faults, sender), 1)
         self.assertEqual(self.faults.pending(), ())
         self.assertEqual(self.faults.active('CAB1'), (fault,))
+
+    def test_maintenance_rejects_open_cabinet_before_changing_mode(self):
+        cabinet = self.flow.cabinet
+        drawer = self.drawers[0]
+        drawer.unlock()
+        drawer.open()
+        with self.assertRaisesRegex(TransitionRejected, 'Close the cabinet'):
+            cabinet.handle(Event.REQUEST_MAINTENANCE, maintenance_authorized=True)
+        self.assertIs(cabinet.state, State.NORMAL)
+        self.assertFalse(any(entry.accepted and entry.event == 'REQUEST_MAINTENANCE' for entry in cabinet.audit))
+        drawer.close()
+        self.assertIs(cabinet.handle(Event.REQUEST_MAINTENANCE, maintenance_authorized=True), State.MAINTENANCE)
+        self.assertTrue(cabinet.drawers_secured())
+
+    def test_maintenance_waits_for_lock_feedback_without_restarting_its_deadline(self):
+        cabinet = self.flow.cabinet
+        cabinet.report_fault(FaultType.INVENTORY_FAULT, 'Maintenance required')
+        drawer = self.drawers[0]
+        drawer.simulate_unexpected_unlock()
+        drawer.lock_response_delay = 0.5
+        for now in (100, 100.2):
+            with patch('adc.hardware.time.monotonic', return_value=now):
+                with self.assertRaisesRegex(TransitionRejected, 'Waiting for lock confirmation'):
+                    cabinet.handle(Event.REQUEST_MAINTENANCE, maintenance_authorized=True)
+                self.assertIs(cabinet.state, State.FAULT)
+                self.assertFalse(drawer.locked)
+                self.assertEqual(drawer.command_started, 100)
+        self.assertFalse(any(entry.accepted and entry.event == 'REQUEST_MAINTENANCE' for entry in cabinet.audit))
+        with patch('adc.hardware.time.monotonic', return_value=100.5):
+            self.assertIs(cabinet.handle(Event.REQUEST_MAINTENANCE, maintenance_authorized=True), State.MAINTENANCE)
+            self.assertTrue(cabinet.drawers_secured())
+
+    def test_maintenance_rejects_unreliable_feedback(self):
+        cabinet = self.flow.cabinet
+        drawer = self.drawers[0]
+        for flag in ('sensor_failed', 'feedback_conflict'):
+            with self.subTest(flag=flag):
+                setattr(drawer, flag, True)
+                with self.assertRaisesRegex(TransitionRejected, 'Reliable closed-and-locked feedback'):
+                    cabinet.handle(Event.REQUEST_MAINTENANCE, maintenance_authorized=True)
+                self.assertIs(cabinet.state, State.FAULT)
+                setattr(drawer, flag, False)
+        self.assertFalse(any(entry.accepted and entry.event == 'REQUEST_MAINTENANCE' for entry in cabinet.audit))
+
+    def test_maintenance_cancels_pending_unlock_before_entry(self):
+        drawer = self.drawers[0]
+        drawer.unlock_response_delay = 10
+        with patch('adc.hardware.time.monotonic', return_value=100):
+            drawer.unlock()
+            self.assertTrue(drawer.locked)
+            self.assertIs(self.flow.cabinet.handle(Event.REQUEST_MAINTENANCE, maintenance_authorized=True),
+                          State.MAINTENANCE)
+        with patch('adc.hardware.time.monotonic', return_value=111):
+            self.assertTrue(drawer.locked)
+            self.assertIs(drawer.command_target, True)
+
+    def test_maintenance_rejects_active_access_without_locking_out_the_operator(self):
+        self.start_dispense()
+        with self.assertRaisesRegex(TransitionRejected, 'Cannot start maintenance'):
+            self.flow.cabinet.handle(Event.REQUEST_MAINTENANCE, maintenance_authorized=True)
+        self.assertIs(self.flow.cabinet.state, State.NORMAL)
+        self.assertFalse(self.drawers[0].locked)
+        self.assertEqual(self.flow.request['status'], 'ACTIVE')
+
+    def test_recovery_rejects_read_only_inventory_and_succeeds_after_storage_is_repaired(self):
+        cabinet = self.flow.cabinet
+        cabinet.report_fault(FaultType.INVENTORY_FAULT, 'Check storage before recovery')
+        original = {fault.event_id for fault in cabinet.active_faults}
+        self.inventory._db.execute('PRAGMA query_only = ON')
+        with self.assertRaises(sqlite3.OperationalError):
+            cabinet.recover(TECHNICIAN)
+        self.assertIs(cabinet.state, State.FAULT)
+        self.assertTrue(original <= {fault.event_id for fault in cabinet.active_faults})
+        self.assertTrue(all(not row['resolved'] for row in self.faults.fault_history('CAB1')))
+        self.assertFalse(any(event['event_type'] in ('FAULT_CLEARED', 'RECOVERY_COMPLETED')
+                             for event in self.faults.events('CAB1')))
+        self.assert_no_stock_change()
+        self.inventory._db.execute('PRAGMA query_only = OFF')
+        self.assertIs(cabinet.recover(TECHNICIAN), State.NORMAL)
+        history = self.faults.events('CAB1', recovery_number=2)
+        types = [event['event_type'] for event in history]
+        self.assertLess(types.index('STORAGE_HEALTH_VERIFIED'), types.index('FAULT_CLEARED'))
+        self.assertEqual(types[-1], 'RECOVERY_COMPLETED')
+
+    def test_recovery_rejects_failed_fault_store_write_probe_before_clearing_faults(self):
+        cabinet = self.flow.cabinet
+        cabinet.report_fault(FaultType.INVENTORY_FAULT, 'Check both stores')
+        with self.faults._db:
+            self.faults._db.execute('''CREATE TRIGGER fail_health_probe BEFORE UPDATE ON storage_health
+                BEGIN SELECT RAISE(ABORT, 'Health probe write failed'); END''')
+        with self.assertRaisesRegex(sqlite3.IntegrityError, 'Health probe write failed'):
+            cabinet.recover(TECHNICIAN)
+        self.assertIs(cabinet.state, State.FAULT)
+        self.assertFalse(any(event['event_type'] in ('STORAGE_HEALTH_VERIFIED', 'FAULT_CLEARED', 'RECOVERY_COMPLETED')
+                             for event in self.faults.events('CAB1')))
+        self.assertTrue(all(not row['resolved'] for row in self.faults.fault_history('CAB1')))
+
+    def test_maintenance_completion_checks_storage_even_without_existing_faults(self):
+        cabinet = self.flow.cabinet
+        cabinet.handle(Event.REQUEST_MAINTENANCE, maintenance_authorized=True)
+        self.assertFalse(cabinet.active_faults)
+        self.inventory._db.execute('PRAGMA query_only = ON')
+        with self.assertRaises(sqlite3.OperationalError):
+            cabinet.handle(Event.MAINTENANCE_COMPLETED, maintenance_authorized=True)
+        self.assertIs(cabinet.state, State.FAULT)
+        self.assertIn(FaultType.STORAGE_FAULT, {fault.fault_type for fault in cabinet.active_faults})
+
+    def test_storage_health_probes_commit_to_both_databases_without_changing_stock(self):
+        for store, path in ((self.inventory, self.inventory_path), (self.faults, self.fault_path)):
+            with self.subTest(store=type(store).__name__):
+                timestamp = store.check_health()
+                with closing(sqlite3.connect(path)) as reader:
+                    self.assertEqual(reader.execute('SELECT checked_at FROM storage_health WHERE id = 1').fetchone(),
+                                     (timestamp,))
+                    self.assertEqual(reader.execute('SELECT COUNT(*) FROM storage_health').fetchone(), (1,))
+        self.assert_no_stock_change()
+
+    def test_storage_health_detects_failed_integrity_constraints(self):
+        self.inventory._db.execute('PRAGMA ignore_check_constraints = ON')
+        with self.inventory._db:
+            self.inventory._db.execute("UPDATE inventory SET max_dispense = -1 WHERE cabinet_id = 'CAB1'")
+        self.inventory._db.execute('PRAGMA ignore_check_constraints = OFF')
+        with self.assertRaisesRegex(sqlite3.DatabaseError, 'Storage integrity check failed'):
+            self.inventory.check_health()
+
+    def test_storage_health_does_not_commit_an_existing_transaction(self):
+        self.inventory._db.execute("UPDATE inventory SET quantity = 41 WHERE cabinet_id = 'CAB1'")
+        with self.assertRaisesRegex(sqlite3.OperationalError, 'independent transaction'):
+            self.inventory.check_health()
+        self.assertTrue(self.inventory._db.in_transaction)
+        self.inventory._db.rollback()
+        self.assert_no_stock_change()

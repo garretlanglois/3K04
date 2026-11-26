@@ -11,6 +11,30 @@ from .states import FaultType
 from .audit import event_payload
 
 
+_HEALTH_TABLE_SQL = '''CREATE TABLE IF NOT EXISTS storage_health (
+    id INTEGER PRIMARY KEY CHECK(id = 1), checked_at TEXT NOT NULL)'''
+
+
+def _check_storage_health(db, required_tables) -> str:
+    """Check integrity/readability and commit a probe without changing stock.
+
+    A rollback-only probe cannot prove that committing works. Keep one small
+    persistent row, and never commit a caller's unrelated transaction.
+    """
+    if db.in_transaction:
+        raise sqlite3.OperationalError('Storage health check requires an independent transaction')
+    results = [row[0] for row in db.execute('PRAGMA quick_check').fetchall()]
+    if results != ['ok']:
+        raise sqlite3.DatabaseError('Storage integrity check failed: ' + '; '.join(results))
+    for table in required_tables:
+        db.execute(f'SELECT * FROM {table} LIMIT 1').fetchone()
+    timestamp = datetime.now(timezone(timedelta(hours=-5), 'EST')).isoformat()
+    with db:
+        db.execute('''INSERT INTO storage_health(id, checked_at) VALUES (1, ?)
+            ON CONFLICT(id) DO UPDATE SET checked_at = excluded.checked_at''', (timestamp,))
+    return timestamp
+
+
 class FaultStore:
     """Keep fault history, active faults and pending HMS delivery in one database.
 
@@ -49,6 +73,7 @@ class FaultStore:
                     cabinet_id TEXT NOT NULL, user_id TEXT NOT NULL,
                     started_at TEXT NOT NULL, finished_at TEXT,
                     status TEXT NOT NULL, fault_ids TEXT NOT NULL)''')
+                self._db.execute(_HEALTH_TABLE_SQL)
         except Exception:
             self._db.close()
             raise
@@ -91,6 +116,9 @@ class FaultStore:
         cursor = self._db.execute('SELECT * FROM faults WHERE cabinet_id = ? ORDER BY rowid', (cabinet_id,))
         columns = [column[0] for column in cursor.description]
         return tuple(dict(zip(columns, row)) for row in cursor)
+
+    def check_health(self) -> str:
+        return _check_storage_health(self._db, ('faults', 'audit_events', 'recoveries'))
 
     def acknowledge(self, event_id: str) -> None:
         with self._db:
@@ -220,9 +248,15 @@ class InventoryStore:
                     acknowledged INTEGER NOT NULL DEFAULT 0
                 );
             ''')
+            with self._db:
+                self._db.execute(_HEALTH_TABLE_SQL)
         except Exception:
             self._db.close()
             raise
+
+    def check_health(self) -> str:
+        return _check_storage_health(self._db, ('inventory', 'inventory_transactions',
+                                                'access_requests', 'operation_events'))
 
     def register(self, template: InventoryRecord) -> InventoryRecord:
         """Seed a new medication only. Never reset saved stock at startup."""

@@ -294,6 +294,25 @@ class CabinetStateMachine:
     def check_fault_records(self) -> None:
         if self._store:
             self._store.pending()
+            self._store.check_health()
+
+    def _prepare_maintenance_entry(self, event: Event) -> None:
+        """Require confirmed closure/locking before changing mode; never wait here."""
+        if len(self._hardware.drawers) != 1:
+            self._reject(event, 'Exactly one cabinet drawer must be configured')
+        drawer = self._hardware.drawers[0]
+        if drawer.sensor_failed or drawer.feedback_conflict or (drawer.isOpen and drawer.locked):
+            self._report_hardware_problem()
+            self._reject(event, 'Reliable closed-and-locked feedback is required for maintenance')
+        if drawer.isOpen:
+            self._reject(event, 'Close the cabinet before entering maintenance')
+        # Cancel any pending unlock. Preserve an existing lock command's deadline
+        # when an operator retries while waiting for feedback.
+        if not drawer.locked or drawer.command_target is False:
+            if drawer.command_target is not True:
+                self._lock_all()
+            if not drawer.locked:
+                self._reject(event, 'Waiting for lock confirmation; monitor and retry maintenance')
 
     def _transaction_drawer(self):
         if len(self._hardware.drawers) != 1:
@@ -318,9 +337,11 @@ class CabinetStateMachine:
         self._recovery_number = payload['recovery_number']
         self._audit_actor = user_id
         log_event(self.logger, payload)
+        authorized = False
         try:
             if self.dispensing is None or not self.dispensing.authorization.check_operation(user_id, 'MAINTENANCE'):
                 raise PermissionError('Maintenance permission required')
+            authorized = True
             self._access_expected = False
             if self.state is State.FAULT:
                 self.handle(Event.REQUEST_MAINTENANCE, maintenance_authorized=True)
@@ -329,6 +350,10 @@ class CabinetStateMachine:
             if result is not State.NORMAL:
                 raise HardwareSafetyError('Recovery self-test did not reach Normal mode')
         except Exception as exc:
+            if authorized and self.state in (State.MAINTENANCE, State.SELF_TEST):
+                previous = self.state
+                self._state = State.FAULT
+                self._record('RECOVERY_ABORTED', previous, False, str(exc))
             status = ('DENIED' if isinstance(exc, PermissionError) else
                       'REJECTED' if isinstance(exc, ValueError) else 'FAILED')
             self._finish_recovery(status, str(exc))
@@ -391,6 +416,8 @@ class CabinetStateMachine:
                 self._reject(event, "Maintenance permission is required")
             if event is Event.REQUEST_MAINTENANCE and self._dispense_status == 'ACTIVE':
                 self._reject(event, 'Cannot start maintenance during simulated medication access')
+            if event is Event.REQUEST_MAINTENANCE:
+                self._prepare_maintenance_entry(event)
 
         if event is Event.SELF_TEST_PASSED:
             if self.dispensing is not None:
@@ -400,11 +427,16 @@ class CabinetStateMachine:
             ):
                 self._reject(event, 'Hardware checks must pass before entering Normal')
 
-        if event is Event.MAINTENANCE_COMPLETED and self.active_faults:
+        if event is Event.MAINTENANCE_COMPLETED:
             if self.dispensing is not None:
                 self.dispensing.validate_recovery()
-            elif any(f.fault_type in (FaultType.STORAGE_FAULT, FaultType.INVENTORY_FAULT) for f in self.active_faults):
+            else:
                 self._reject(event, 'Inventory/storage recovery requires a configured inventory service')
+            if self._recovery_number is not None:
+                self.record_audit('STORAGE_HEALTH_VERIFIED', outcome='SUCCESS', user_id=self._audit_actor,
+                                  stores=['inventory', 'faults'])
+
+        if event is Event.MAINTENANCE_COMPLETED and self.active_faults:
             if self._hardware_problem() or any(d.lock_failure or d.unlock_failure for d in self._hardware.drawers):
                 self._reject(event, 'Clear the simulated hardware failures before recovery')
             if any(d.isOpen or not d.locked for d in self._hardware.drawers):
@@ -755,6 +787,7 @@ class Dispensing:
                 raise TransitionRejected('Reconcile interrupted transactions before recovery')
             self._store.pending_transactions()
             self._store.pending_events()
+            self._store.check_health()
             self.cabinet.check_fault_records()
         except InventoryDataError as exc:
             self.cabinet.report_fault(FaultType.INVENTORY_FAULT, str(exc))
