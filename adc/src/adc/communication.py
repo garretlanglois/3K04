@@ -121,6 +121,11 @@ class DeliveryWorker:
                         self._send(payload, inventory.acknowledge_event)
                         for payload in inventory.pending_events()[:100]
                     )
+                if successful:
+                    successful = all(
+                        self._send(payload, faults.acknowledge_event)
+                        for payload in faults.events(pending_only=True)[:100]
+                    )
                 self._stop.wait(0.2 if successful else 10)
         except Exception:
             self.online = False

@@ -11,6 +11,7 @@ from uuid import uuid4
 from .states import Event, State, FaultType
 from .models import Fault, InventoryRecord, InventoryTransaction, InventoryDataError, positive_quantity
 from .storage import FaultStore, InventoryStore
+from .audit import audited_action, event_payload, log_event
 
 
 EST = timezone(timedelta(hours=-5), "EST")
@@ -31,6 +32,9 @@ class AuditEntry:
     accepted: bool
     detail: str
     fault: Fault | None = None
+    cabinet_id: str = ''
+    user_id: str | None = None
+    recovery_number: int | None = None
 
 class TransitionRejected(ValueError):
     """An event is invalid in this mode, or its authorization guard failed."""
@@ -68,6 +72,13 @@ class CabinetStateMachine:
         self.dispensing: Dispensing | None = None
         self._dispense_status = 'IDLE'
         self._access_expected = False
+        self._action_depth = 0
+        self._audit_actor = None
+        self._recovery_number = None
+        self._handling_audit_failure = False
+        if store:
+            for payload in store.interrupt_recoveries(cabinet_id):
+                log_event(self.logger, payload)
         self._record("startup", self.state, True, "Startup requires self-test")
         for fault in self.active_faults:
             self._display_fault(fault, 'Restored active fault')
@@ -157,6 +168,7 @@ class CabinetStateMachine:
     def run_self_test(self) -> State:
         """Check simulator signals and locks before allowing Normal mode."""
         if self.state is not State.SELF_TEST:
+            self._record('SELF_TEST_REJECTED', self.state, False, 'Self-test must start in Self-Test mode')
             raise TransitionRejected('Self-test must start in Self-Test mode')
         if self._report_hardware_problem():
             return self.state
@@ -207,6 +219,7 @@ class CabinetStateMachine:
             return {'open': None, 'locked': None}
         return {'open': drawer.isOpen, 'locked': drawer.locked}
 
+    @audited_action('DRAWER_OPEN')
     def open_simulated_drawer(self) -> None:
         """Simulate physical access after the transaction service grants release."""
         self.check_hardware()
@@ -215,6 +228,7 @@ class CabinetStateMachine:
         self.drawer_status()  # Validate the single-drawer simulator configuration.
         self._hardware.drawers[0].open()
 
+    @audited_action('DRAWER_CLOSE')
     def close_simulated_drawer(self) -> None:
         """Allow physical closure even in Fault; this does not complete a request."""
         self.drawer_status()
@@ -231,6 +245,7 @@ class CabinetStateMachine:
         if drawer.isOpen or not drawer.locked:
             raise TransitionRejected('ADC must be closed and locked before beginning')
 
+    @audited_action('DRAWER_RELEASE')
     def release_drawer(self, transaction_id: str) -> None:
         """Release the drawer for the service's durably recorded request."""
         if not self.dispensing_allowed or self.active_faults:
@@ -280,24 +295,60 @@ class CabinetStateMachine:
         if self._store:
             self._store.pending()
 
-    def record_request_rejection(self, detail: str, *, denied: bool = False) -> None:
-        event = 'stock_request_denied' if denied else 'stock_request_rejected'
-        self._record(event, self.state, False, detail)
-
     def _transaction_drawer(self):
         if len(self._hardware.drawers) != 1:
             raise InventoryDataError('Exactly one drawer must be configured for an ADC')
         return self._hardware.drawers[0]
 
     def recover(self, user_id: str) -> State:
-        """Explicit recovery acknowledgment using the cached maintenance role."""
-        if self.dispensing is None or not self.dispensing.authorization.check_operation(user_id, 'MAINTENANCE'):
-            raise PermissionError('Maintenance permission required')
-        self._access_expected = False
-        if self.state is State.FAULT:
-            self.handle(Event.REQUEST_MAINTENANCE, maintenance_authorized=True, detail=f'actor={user_id}')
-        self.handle(Event.MAINTENANCE_COMPLETED, maintenance_authorized=True, detail=f'actor={user_id}')
-        return self.run_self_test()
+        """Keep one numbered history for the entire attempt, including denials."""
+        if self._store is None:
+            raise TransitionRejected('Recovery requires durable fault storage')
+        if not isinstance(user_id, str) or not user_id.strip():
+            self.record_audit('RECOVERY_REJECTED', outcome='REJECTED', reason='A staff ID is required')
+            raise ValueError('A staff ID is required')
+        previous_actor = self._audit_actor
+        try:
+            payload = self._store.start_recovery(self.cabinet_id, user_id,
+                                                  [fault.event_id for fault in self.active_faults])
+        except (sqlite3.Error, OSError):
+            self.logger.error('%s | AUDIT_NOT_SAVED | RECOVERY_STARTED | actor=%s', self.cabinet_id, user_id)
+            self._audit_storage_failure()
+            raise
+        self._recovery_number = payload['recovery_number']
+        self._audit_actor = user_id
+        log_event(self.logger, payload)
+        try:
+            if self.dispensing is None or not self.dispensing.authorization.check_operation(user_id, 'MAINTENANCE'):
+                raise PermissionError('Maintenance permission required')
+            self._access_expected = False
+            if self.state is State.FAULT:
+                self.handle(Event.REQUEST_MAINTENANCE, maintenance_authorized=True)
+            self.handle(Event.MAINTENANCE_COMPLETED, maintenance_authorized=True)
+            result = self.run_self_test()
+            if result is not State.NORMAL:
+                raise HardwareSafetyError('Recovery self-test did not reach Normal mode')
+        except Exception as exc:
+            status = ('DENIED' if isinstance(exc, PermissionError) else
+                      'REJECTED' if isinstance(exc, ValueError) else 'FAILED')
+            self._finish_recovery(status, str(exc))
+            raise
+        else:
+            self._finish_recovery('COMPLETED')
+            return result
+        finally:
+            self._recovery_number = None
+            self._audit_actor = previous_actor
+
+    def _finish_recovery(self, status, reason=''):
+        try:
+            payload = self._store.finish_recovery(self._recovery_number, status, reason)
+        except (sqlite3.Error, OSError):
+            self.logger.error('%s | AUDIT_NOT_SAVED | RECOVERY_%s | Recovery #%s | reason=%r',
+                              self.cabinet_id, status, self._recovery_number, reason)
+            self._audit_storage_failure()
+            raise
+        log_event(self.logger, payload)
 
     def check_drawer_open_state(self) -> None:
         """Check if any drawer has been open too long and transition to Fault if so."""
@@ -333,7 +384,7 @@ class CabinetStateMachine:
             target = self._TRANSITIONS.get((previous, event))
 
         if target is None:
-            self._reject(event, f"{event.value} is invalid in {previous.value}")
+            self._reject(event, f"{event.name} is invalid in {previous.name}")
 
         if event in (Event.REQUEST_MAINTENANCE, Event.MAINTENANCE_COMPLETED):
             if not maintenance_authorized:
@@ -359,12 +410,17 @@ class CabinetStateMachine:
             if any(d.isOpen or not d.locked for d in self._hardware.drawers):
                 self._reject(event, 'Drawer must be confirmed closed and locked')
             if self._store:
+                if self._recovery_number is None or self._audit_actor is None:
+                    self._reject(event, 'Use recover(user_id) to record who clears faults')
                 try:
                     self._store.pending()  # Verify storage can be read before clearing faults.
-                    self._store.resolve(self.cabinet_id)
+                    clearances = self._store.resolve(self.cabinet_id, user_id=self._audit_actor,
+                                                     recovery_number=self._recovery_number)
                 except (sqlite3.Error, OSError):
                     self._state = State.FAULT
                     raise
+                for payload in clearances:
+                    log_event(self.logger, payload)
             self._active_faults.clear()
 
         if fault is None and event in (Event.CRITICAL_FAULT, Event.SELF_TEST_FAILED):
@@ -402,7 +458,7 @@ class CabinetStateMachine:
                 return self.state
 
         self._state = target
-        self._record(event.value, previous, True, detail, fault)
+        self._record(event.name, previous, True, detail, fault)
 
         # Disable dispensing before requesting locks. If hardware fails, remain
         # in Fault and propagate an error rather than claiming locks are secure.
@@ -411,7 +467,7 @@ class CabinetStateMachine:
         return self.state
 
     def _reject(self, event: Event, reason: str) -> None:
-        self._record(event.value, self.state, False, reason)
+        self._record(event.name, self.state, False, reason)
         raise TransitionRejected(reason)
 
     def _lock_all(self) -> None:
@@ -426,21 +482,54 @@ class CabinetStateMachine:
             raise HardwareSafetyError("Unable to request all locks; ADC is in Fault") from exc
 
     def _record(self, event: str, previous: State, accepted: bool, detail: str, fault: Fault | None = None) -> None:
-        entry = AuditEntry(datetime.now(EST), event, previous, self.state, accepted, detail, fault)
+        entry = AuditEntry(datetime.now(EST), event, previous, self.state, accepted, detail, fault,
+                           self.cabinet_id, self._audit_actor, self._recovery_number)
         self._audit.append(entry)
-        message = (
-            f"{entry.event} | {entry.previous.value} -> {entry.current.value} | "
-            f"accepted={entry.accepted} | detail={entry.detail!r}"
-            f"{' | fault=' + str(fault) if fault else ''}"
-        )
-        if event == "lock_request_failed" or (
-            accepted and event in (Event.CRITICAL_FAULT.value, Event.SELF_TEST_FAILED.value)
-        ):
-            self.logger.error(message)
-        elif not accepted:
-            self.logger.warning(message)
-        else:
-            self.logger.info(message)
+        safety_event = self.state is State.FAULT
+        try:
+            self.record_audit('MODE_CHANGED' if previous is not self.state else 'CONTROLLER_EVENT',
+                              outcome='SUCCESS' if accepted else 'REJECTED', user_id=self._audit_actor,
+                              action=event, previous_mode=previous.name, mode=self.state.name,
+                              reason=detail, fault_id=fault.event_id if fault else None,
+                              fault_type=fault.fault_type.name if fault else None,
+                              transaction_id=fault.transaction_id if fault else None)
+        except (sqlite3.Error, OSError):
+            # Continue fault monitoring even when its evidence cannot be saved.
+            if not safety_event:
+                raise
+
+    def record_audit(self, event_type, *, outcome, user_id=None, **details):
+        fields = dict(details, cabinet_id=self.cabinet_id, outcome=outcome, user_id=user_id,
+                      recovery_number=self._recovery_number)
+        fields.setdefault('mode', self.state.name)
+        try:
+            payload = (self._store.record_event(event_type, **fields) if self._store else
+                       event_payload(event_type, **fields))
+        except (sqlite3.Error, OSError):
+            self.logger.error('%s | AUDIT_NOT_SAVED | action=%s | fields=%r',
+                              self.cabinet_id, event_type, fields)
+            self._audit_storage_failure()
+            raise
+        log_event(self.logger, payload)
+        return payload
+
+    def _audit_storage_failure(self):
+        """Fail closed without recursively trying to journal a failed journal."""
+        if self._handling_audit_failure:
+            return
+        self._handling_audit_failure = True
+        try:
+            self._access_expected = False
+            transaction_id = self.dispensing.active_transaction_id if self.dispensing else None
+            self._activate_fault(Fault(FaultType.STORAGE_FAULT, self.cabinet_id, datetime.now(EST),
+                                       transaction_id=transaction_id),
+                                 'Audit storage unavailable; standard access blocked')
+            self._secure_after_fault()
+            if transaction_id is not None:
+                self._dispense_status = 'ABORTED_UNRESOLVED'
+                self.dispensing.abort_for_fault('Audit storage unavailable during access', never_unlocked=False)
+        finally:
+            self._handling_audit_failure = False
 
 
 class Dispensing:
@@ -489,6 +578,7 @@ class Dispensing:
         """Read every medication's current stock without changing selection."""
         return tuple(self._store.get(self._cabinet_id, key) for key in self._inventories)
 
+    @audited_action('SELECT_MEDICATION')
     def select_medication(self, medication_id: str) -> None:
         """Change the selected stock record only when no access request is active."""
         if medication_id not in self._inventories:
@@ -516,16 +606,18 @@ class Dispensing:
     def record_event(self, event_type: str, *, cabinet_id: str, **details) -> dict:
         if cabinet_id != self._cabinet_id:
             raise ValueError('Event belongs to a different ADC')
-        return self._store.record_event(event_type, cabinet_id=cabinet_id, **details)
+        payload = self._store.record_event(event_type, cabinet_id=cabinet_id, **details)
+        log_event(self.cabinet.logger, payload)
+        return payload
 
     def _guard(self, user_id, operation):
         if not self.authorization.check_operation(user_id, operation):
-            self.cabinet.record_request_rejection(f'actor={user_id}; operation={operation}', denied=True)
             raise PermissionError('Operation is not authorized')
         self.cabinet.check_hardware()
         if self.cabinet.state is not State.NORMAL or self.cabinet.active_faults:
             raise TransitionRejected('Normal mode required')
 
+    @audited_action('REQUEST')
     def begin(self, quantity: int, *, user_id: str, operation='DISPENSE', transaction_id=None):
         """Validate and save intent, then issue ONE unlock. Never subtract stock here."""
         request_id = transaction_id if transaction_id is not None else str(uuid4())
@@ -553,22 +645,17 @@ class Dispensing:
             except TransitionRejected as exc:
                 self.cabinet.report_fault(FaultType.INVENTORY_FAULT, f'Cannot release drawer for {request_id}: {exc}')
                 raise
-            self.cabinet.logger.info('REQUEST | transaction=%s | actor=%s | operation=%s | quantity=%s',
-                                     request_id, user_id, operation, quantity)
             return self._store.request(request_id)
         except InventoryDataError as exc:
             self.cabinet.report_fault(FaultType.INVENTORY_FAULT, str(exc))
             raise
-        except PermissionError as exc:
-            self.cabinet.record_request_rejection(str(exc), denied=True)
+        except PermissionError:
             raise
         except (sqlite3.Error, OSError):
             self.cabinet.report_fault(FaultType.STORAGE_FAULT, f'Cannot persist request {request_id}; access blocked')
             raise
-        except ValueError as exc:
-            self.cabinet.record_request_rejection(str(exc))
-            raise
 
+    @audited_action('CONFIRMATION')
     def confirm(self, transaction_id: str, quantity: int, *, user_id: str):
         """Complete a matching quantity after drawer access and closure.
 
@@ -609,6 +696,7 @@ class Dispensing:
             self.cabinet.report_fault(FaultType.STORAGE_FAULT, f'Cannot finish {transaction_id}; inspect saved outcome')
             raise
 
+    @audited_action('CANCELLATION')
     def cancel(self, transaction_id: str, *, user_id: str):
         try:
             request = self._store.request(transaction_id)
@@ -640,6 +728,7 @@ class Dispensing:
         except (sqlite3.Error, OSError) as exc:
             print(f'ADC {self._cabinet_id}: STORAGE_FAULT; abort not saved: {exc}', flush=True)
 
+    @audited_action('STOCK_RECONCILIATION')
     def reconcile(self, transaction_id: str, count: int, *, user_id: str, reason: str):
         if not self.authorization.check_operation(user_id, 'RESTOCK'):
             raise PermissionError('Stock-management permission required')
@@ -686,11 +775,13 @@ class Dispensing:
                                        self.open_requests())
         return self.inventory
 
+    @audited_action('CONFIRMATION')
     def decrease(self, quantity: int, *, user_id: str,
                  transaction_id: str | None = None) -> InventoryTransaction:
         """Record confirmed removal; requires dispensing permission."""
         return self._confirm_active(quantity, user_id, transaction_id, 'DISPENSE')
 
+    @audited_action('CONFIRMATION')
     def increase(self, quantity: int, *, user_id: str,
                  transaction_id: str | None = None) -> InventoryTransaction:
         """Record confirmed replenishment; requires stock-management permission."""
@@ -725,8 +816,7 @@ class Dispensing:
                 operation=operation, user_id=user_id,
                 transaction_id=transaction_id)
             self.refresh()
-        except PermissionError as exc:
-            cabinet.record_request_rejection(f'staff={user_id}; operation={operation}; {exc}', denied=True)
+        except PermissionError:
             raise
         except (sqlite3.Error, OSError):
             cabinet.report_fault(
@@ -735,9 +825,6 @@ class Dispensing:
             raise
         except InventoryDataError as exc:
             self.cabinet.report_fault(FaultType.INVENTORY_FAULT, str(exc))
-            raise
-        except ValueError as exc:
-            cabinet.record_request_rejection(f'staff={user_id}; operation={operation}; {exc}')
             raise
         cabinet.logger.info(
             '%s | transaction=%s | staff=%s | medication=%s | ADC=%s | quantity=%s | stock=%s -> %s | time=%s',

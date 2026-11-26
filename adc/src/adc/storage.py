@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .models import Fault, InventoryRecord, InventoryTransaction, InventoryDataError, positive_quantity
 from .states import FaultType
+from .audit import event_payload
 
 
 class FaultStore:
@@ -36,6 +37,18 @@ class FaultStore:
                     ON faults(cabinet_id, fault_type) WHERE resolved = 0''')
                 if 'transaction_id' not in [row[1] for row in self._db.execute('PRAGMA table_info(faults)')]:
                     self._db.execute('ALTER TABLE faults ADD COLUMN transaction_id TEXT')
+                columns = {row[1] for row in self._db.execute('PRAGMA table_info(faults)')}
+                for name, kind in (('cleared_at', 'TEXT'), ('cleared_by', 'TEXT'), ('recovery_number', 'INTEGER')):
+                    if name not in columns:
+                        self._db.execute(f'ALTER TABLE faults ADD COLUMN {name} {kind}')
+                self._db.execute('''CREATE TABLE IF NOT EXISTS audit_events (
+                    event_id TEXT PRIMARY KEY, payload TEXT NOT NULL,
+                    acknowledged INTEGER NOT NULL DEFAULT 0)''')
+                self._db.execute('''CREATE TABLE IF NOT EXISTS recoveries (
+                    recovery_number INTEGER PRIMARY KEY AUTOINCREMENT,
+                    cabinet_id TEXT NOT NULL, user_id TEXT NOT NULL,
+                    started_at TEXT NOT NULL, finished_at TEXT,
+                    status TEXT NOT NULL, fault_ids TEXT NOT NULL)''')
         except Exception:
             self._db.close()
             raise
@@ -73,16 +86,89 @@ class FaultStore:
             ORDER BY detected_at, (fault_type = 'LOCK_REQUEST_FAILED'), rowid''').fetchall()
         return tuple(self._fault(row) for row in rows)
 
+    def fault_history(self, cabinet_id):
+        """Include clearance metadata; legacy rows keep unknown values as NULL."""
+        cursor = self._db.execute('SELECT * FROM faults WHERE cabinet_id = ? ORDER BY rowid', (cabinet_id,))
+        columns = [column[0] for column in cursor.description]
+        return tuple(dict(zip(columns, row)) for row in cursor)
+
     def acknowledge(self, event_id: str) -> None:
         with self._db:
             self._db.execute('UPDATE faults SET acknowledged = 1 WHERE event_id = ?',
                              (event_id,))
 
-    def resolve(self, cabinet_id: str) -> None:
-        """Called only after the controller has checked recovery prerequisites."""
+    def _event(self, event_type, **fields):
+        payload = event_payload(event_type, **fields)
+        self._db.execute('INSERT INTO audit_events(event_id, payload) VALUES (?, ?)',
+                         (payload['event_id'], json.dumps(payload)))
+        return payload
+
+    def record_event(self, event_type, **fields):
         with self._db:
-            self._db.execute('UPDATE faults SET resolved = 1 WHERE cabinet_id = ?',
-                             (cabinet_id,))
+            return self._event(event_type, **fields)
+
+    def events(self, cabinet_id=None, *, recovery_number=None, pending_only=False):
+        """Read retained history, including events already delivered to HMS."""
+        rows = self._db.execute('SELECT payload FROM audit_events ' +
+                                ('WHERE acknowledged = 0 ' if pending_only else '') + 'ORDER BY rowid')
+        return tuple(payload for row in rows if
+                     ((payload := json.loads(row[0]))['cabinet_id'] == cabinet_id or cabinet_id is None)
+                     and (recovery_number is None or payload.get('recovery_number') == recovery_number))
+
+    def acknowledge_event(self, event_id):
+        with self._db:
+            self._db.execute('UPDATE audit_events SET acknowledged = 1 WHERE event_id = ?', (event_id,))
+
+    def start_recovery(self, cabinet_id, user_id, fault_ids):
+        with self._db:
+            timestamp = datetime.now(timezone(timedelta(hours=-5), 'EST')).isoformat()
+            cursor = self._db.execute('''INSERT INTO recoveries
+                (cabinet_id, user_id, started_at, status, fault_ids) VALUES (?, ?, ?, 'STARTED', ?)''',
+                (cabinet_id, user_id, timestamp, json.dumps(fault_ids)))
+            return self._event('RECOVERY_STARTED', cabinet_id=cabinet_id, user_id=user_id,
+                               outcome='SUCCESS', recovery_number=cursor.lastrowid, fault_ids=fault_ids)
+
+    def finish_recovery(self, recovery_number, status, reason=''):
+        if status not in ('COMPLETED', 'DENIED', 'REJECTED', 'FAILED', 'INTERRUPTED'):
+            raise ValueError('Invalid recovery outcome')
+        with self._db:
+            row = self._db.execute('''SELECT cabinet_id, user_id, fault_ids, status
+                FROM recoveries WHERE recovery_number = ?''', (recovery_number,)).fetchone()
+            if row is None or row[3] != 'STARTED':
+                raise ValueError('Recovery is not active')
+            payload = self._event('RECOVERY_' + status, cabinet_id=row[0], user_id=row[1],
+                                  outcome='SUCCESS' if status == 'COMPLETED' else status,
+                                  recovery_number=recovery_number, fault_ids=json.loads(row[2]), reason=reason)
+            self._db.execute('UPDATE recoveries SET status = ?, finished_at = ? WHERE recovery_number = ?',
+                             (status, payload['timestamp'], recovery_number))
+            return payload
+
+    def interrupt_recoveries(self, cabinet_id):
+        """Called by controller startup, never by a delivery-worker connection."""
+        numbers = self._db.execute("SELECT recovery_number FROM recoveries WHERE cabinet_id = ? AND status = 'STARTED'",
+                                   (cabinet_id,)).fetchall()
+        return tuple(self.finish_recovery(row[0], 'INTERRUPTED', 'Application restarted before recovery finished')
+                     for row in numbers)
+
+    def resolve(self, cabinet_id: str, *, user_id: str, recovery_number: int) -> tuple[dict, ...]:
+        """Atomically save fault clearance evidence and update active faults only."""
+        with self._db:
+            recovery = self._db.execute('SELECT cabinet_id, user_id, status FROM recoveries WHERE recovery_number = ?',
+                                        (recovery_number,)).fetchone()
+            if recovery != (cabinet_id, user_id, 'STARTED'):
+                raise ValueError('Fault clearance requires this actor\'s active recovery')
+            rows = self._db.execute('''SELECT event_id, fault_type, transaction_id FROM faults
+                WHERE cabinet_id = ? AND resolved = 0 ORDER BY rowid''', (cabinet_id,)).fetchall()
+            events = []
+            for fault_id, fault_type, transaction_id in rows:
+                payload = self._event('FAULT_CLEARED', cabinet_id=cabinet_id, user_id=user_id,
+                                      outcome='SUCCESS', recovery_number=recovery_number, fault_id=fault_id,
+                                      fault_type=fault_type, transaction_id=transaction_id)
+                self._db.execute('''UPDATE faults SET resolved = 1, cleared_at = ?, cleared_by = ?,
+                    recovery_number = ? WHERE event_id = ?''',
+                    (payload['timestamp'], user_id, recovery_number, fault_id))
+                events.append(payload)
+            return tuple(events)
 
     def close(self) -> None:
         self._db.close()

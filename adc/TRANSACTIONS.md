@@ -82,6 +82,34 @@ inventory/storage, the absence of unresolved requests, cleared hardware signals,
 and closed/locked feedback, records actor acknowledgement, then runs self-test.
 Do not put patient names or clinical details in free-text reasons.
 
+## Audit history
+
+`cabinet_id` identifies the cabinet and its shared drawer; there is one identifier
+for both. Operator action outcomes and mode changes are saved to `audit_events`
+in `faults.sqlite3` and mirrored to the dated text log with the same event ID.
+Entries include the cabinet, action, actor when known, timestamp, outcome/reason,
+and applicable transaction, fault and recovery links. Workflow and service calls
+share one action boundary, so a rejected confirmation is recorded once even when
+the workflow delegates to the service. Authentication and inventory evidence
+continue to live in `inventory.sqlite3` alongside the atomic stock writes.
+
+Every recovery attempt with a staff ID receives a database-wide, persistent
+number, displayed as **Recovery #1**, **Recovery #2**, etc. The recovery's start,
+mode changes, fault clearances and final outcome all carry that number. A denied
+or rejected attempt retains its reason. Completion is recorded only after a fresh
+self-test reaches Normal; a restart marks unfinished attempts interrupted.
+
+Fault clearance updates only active faults and saves `cleared_at`, `cleared_by`
+and `recovery_number` together with each linked `FAULT_CLEARED` event in one
+SQLite transaction. Older rows keep unknown clearance details as NULL.
+`fault_store.events('CAB1', recovery_number=1)` reads a recovery's retained audit
+history; `fault_store.fault_history('CAB1')` includes clearance metadata. HMS
+acknowledgement marks delivered audit events without deleting their history.
+
+If audit storage fails, normal access is blocked and the controller attempts to
+secure the cabinet. Interrupted access remains unresolved. Safety monitoring
+continues and the file log identifies evidence that could not be saved.
+
 ## Module boundaries
 
 The course's *Project Best Practices – Fall 2026* recommends cohesive modules
@@ -147,7 +175,7 @@ the monitoring thread. Stop/restart the receiver to demonstrate retention and
 reconnection. The real HMS backend still needs an implementation of this adapter
 or a replacement `FaultSender`/event sender using the agreed protocol.
 
-Runtime databases are ignored by Git. Existing databases gain the new tables and
-fault transaction-ID column without resetting inventory or deleting fault history.
+Runtime databases are ignored by Git. Existing databases gain the audit/recovery
+tables and fault metadata columns without resetting inventory or deleting history.
 This prototype does not implement finite queue-capacity management, dose schedules,
 or the full GUI; those are separate requirements.

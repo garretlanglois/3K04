@@ -106,8 +106,13 @@ class OperatorSession:
     def login(self, badge_id: str) -> str:
         """Return the permitted staff ID, or deny without establishing identity."""
         if self._user_id is not None:
+            self._audit.record_event('AUTHENTICATION', cabinet_id=self._cabinet_id,
+                                     outcome='REJECTED', user_id=self._user_id,
+                                     reason='ALREADY_SIGNED_IN')
             raise RuntimeError('Sign out before signing in as another user')
         if not isinstance(badge_id, str):
+            self._audit.record_event('AUTHENTICATION', cabinet_id=self._cabinet_id,
+                                     outcome='REJECTED', reason='INVALID_BADGE_INPUT')
             raise ValueError('Demo badge ID must be a string')
         badge_id = badge_id.strip()
         if not self._authorization.check_operation(badge_id, 'DISPENSE'):

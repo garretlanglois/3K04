@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from .authorization import OperatorSession
 from .controller import TransitionRejected
 from .states import FaultType
+from .audit import audited_action
 
 
 @dataclass(frozen=True)
@@ -70,6 +71,7 @@ class DispenseWorkflow:
             self.service.record_event, event_type, cabinet_id=self.cabinet_id,
             user_id=self.user_id, outcome='SUCCESS', transaction_id=self.transaction_id)
 
+    @audited_action('SELECT_CABINET')
     def select(self, cabinet_id):
         if self.active:
             raise TransitionRejected('Finish or cancel the active request before selecting another cabinet')
@@ -83,6 +85,7 @@ class DispenseWorkflow:
         self.transaction_id = None
         self.last_result = None
 
+    @audited_action('SELECT_MEDICATION')
     def select_medication(self, medication_id):
         self._durable(self.service.select_medication, medication_id)
         self.transaction_id = None
@@ -91,6 +94,7 @@ class DispenseWorkflow:
     def login(self, badge_id):
         return self._durable(self.sign_in.login, badge_id)
 
+    @audited_action('LOGOUT')
     def logout(self):
         if self.active:
             raise TransitionRejected('Finish or cancel the active request before signing out')
@@ -111,21 +115,17 @@ class DispenseWorkflow:
                 raise ValueError('Enter a whole number of units') from None
         return value
 
+    @audited_action('REQUEST')
     def begin(self, quantity):
         actor = self._actor()
         if self.active:
             raise TransitionRejected('A request is already active')
         self.last_result = None
-        try:
-            request = self._durable(self.service.begin, self._quantity(quantity), user_id=actor)
-        except ValueError as exc:
-            self._durable(self.service.record_event, 'REQUEST_REJECTED',
-                          cabinet_id=self.cabinet_id, user_id=actor, outcome='REJECTED',
-                          reason=str(exc), requested_quantity=quantity)
-            raise
+        request = self._durable(self.service.begin, self._quantity(quantity), user_id=actor)
         self.transaction_id = request['transaction_id']
         return request
 
+    @audited_action('DRAWER_OPEN')
     def open_drawer(self):
         self._actor()
         if not self.active:
@@ -133,11 +133,13 @@ class DispenseWorkflow:
         self.cabinet.open_simulated_drawer()
         self._record('DRAWER_OPENED')
 
+    @audited_action('DRAWER_CLOSE')
     def close_drawer(self):
         # Physical closure remains possible after a fault or permission loss.
         self.cabinet.close_simulated_drawer()
         self._record('DRAWER_CLOSED')
 
+    @audited_action('CONFIRMATION')
     def confirm(self, quantity):
         actor = self._actor()
         if self.transaction_id is None:
@@ -146,6 +148,7 @@ class DispenseWorkflow:
             self.service.confirm, self.transaction_id, self._quantity(quantity), user_id=actor)
         return self.last_result
 
+    @audited_action('CANCELLATION')
     def cancel(self):
         if self.active:
             self.last_result = None
