@@ -381,8 +381,8 @@ async function createTables(db: Database): Promise<void> {
   `);
 
   // 19. Indexes for history searches (HMS-FR-005). Every search has a date
-  // range, so each index ends with the time column. 
-  
+  // range, so each index ends with the time column.
+
   await db.exec(`
     CREATE INDEX IF NOT EXISTS event_records_by_time
         ON event_records (occurred_at);
