@@ -18,6 +18,17 @@
 # production
 /hms/build
 
+# database
+hms.db
+hms.db-wal
+hms.db-shm
+# Demo database built by npm run seed-demo (dates are relative to the build)
+demo.db
+demo.db-wal
+demo.db-shm
+# Uptime monitor log (npm run uptime)
+uptime.csv
+
 # misc
 .DS_Store
 *.pem

@@ -18,6 +18,12 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  logging: {
+    // Disable incoming request logs
+    incomingRequests: false,
+    // Disable server function logs
+    serverFunctions: false,
+  },
 };
 
 export default nextConfig;
