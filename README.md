@@ -35,11 +35,22 @@ export ADC_CAB3_CREDENTIAL='<key issued for CAB3>'
 ./start.sh
 ```
 
-Each configured cabinet sends a heartbeat every 10 seconds over its own encrypted
-connection. Cabinets without a key run locally. Dispenses, inventory, and alarms
-still use the ADC's existing event delivery path. The launcher supplies the demo
-proxy's public key. For a different proxy, set `ADC_ZMQ_ENDPOINT` and
-`ADC_ZMQ_SERVER_KEY` to its address and CURVE public key.
+Each configured cabinet sends a heartbeat every 10 seconds over its encrypted
+connection. The HMS receives cabinet activity in **Reports & History**, stock
+counts in inventory, and fault raises and clearances in **Alarms**. Messages
+carry the original observation time in Unix seconds. The simulator uses one
+drawer (`DRAWER-1`) per cabinet and reports quantities separately by medication.
+ADC warnings become HMS warnings. Errors and critical faults become HMS critical
+alarms. Recovery clears the original alarm using its original ID.
+
+The HMS must already recognize the staff and medication IDs referenced by a
+record. The simulator uses `DEMO-ACET`, `DEMO-IBU`, `DEMO-VITC`, and staff IDs
+such as `TEST-NURSE-001`. Unknown IDs appear as `DATA_ERROR` in the HMS. The ADC
+retains rejected records for retry. Cabinets without a key run locally.
+
+The launcher supplies the demo proxy's public key. For a different proxy, set
+`ADC_ZMQ_ENDPOINT` and `ADC_ZMQ_SERVER_KEY`. If the HMS uses a custom
+`HMS_CREDENTIAL`, supply the same value to the ADC so it can verify replies.
 
 ## Running the HMS
 

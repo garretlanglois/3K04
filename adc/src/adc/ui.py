@@ -16,9 +16,9 @@ SEVERITY_COLOURS = {
 
 
 class DispensingWindow:
-    def __init__(self, root, workflow, delivery=None, poll_hms=None):
+    def __init__(self, root, workflow, delivery=None, hms_status=None):
         self.root, self.workflow, self.delivery = root, workflow, delivery
-        self.poll_hms = poll_hms
+        self.hms_status = hms_status or {}
         root.title('ADC | Medication dispensing')
         root.geometry('960x660')
         root.minsize(920, 640)
@@ -247,7 +247,9 @@ class DispensingWindow:
             self.receipt.set('Stock updates only after drawer access, closure/locking and matching quantity confirmation.')
         if data['faults']:
             self._message('Cabinet blocked: ' + ', '.join(data['faults']) + '. Close any open drawer.', error=True)
-        self.connection.set('Event delivery: ' + ('online' if self.delivery and self.delivery.online else 'offline — records retained locally'))
+        status = self.hms_status.get(data['cabinet_id'])
+        self.connection.set(status or ('Event delivery: online' if self.delivery and self.delivery.online
+                                       else 'Event delivery: offline — records retained locally'))
 
     def _refresh_alerts(self, unavailable=False):
         alerts = self.workflow.alert_snapshot()
@@ -276,8 +278,6 @@ class DispensingWindow:
     def _tick(self):
         try:
             self.workflow.poll()
-            if self.poll_hms:
-                self.poll_hms()
             self._refresh()
         except (ValueError, RuntimeError, sqlite3.Error, OSError) as exc:
             self._refresh_alerts(unavailable=True)
@@ -300,7 +300,7 @@ class DispensingWindow:
         self.root.destroy()
 
 
-def run_ui(cabinets, authorization_service, delivery=None, poll_hms=None):
+def run_ui(cabinets, authorization_service, delivery=None, hms_status=None):
     root = tk.Tk()
-    DispensingWindow(root, DispenseWorkflow(cabinets, authorization_service), delivery, poll_hms)
+    DispensingWindow(root, DispenseWorkflow(cabinets, authorization_service), delivery, hms_status)
     root.mainloop()

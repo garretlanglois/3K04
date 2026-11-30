@@ -176,15 +176,14 @@ python -m adc
 The receiver listens on loopback, commits each event once to
 `adc/data/mock_hms.sqlite3`, then returns its matching ACK. It rejects a duplicate
 ID carrying changed data. The shared demo token is checked on incoming requests.
-The transport is demo HTTP JSON, not the future team-agreed ZeroMQ/HMS protocol.
-Use real authentication/TLS and the agreed adapter before connecting to a real HMS.
+For the project HMS, use the [registered cabinet's ZeroMQ connection](../README.md#running-the-hms-and-adc-together).
+Its queued records and acknowledgements are independent of this HTTP demo.
 
-With no URL the ADC operates offline. With a URL, a background worker owns its
+With a demo receiver URL, a background worker owns its
 own SQLite connections, tries new delivery every 0.2 s, and retries connection
 failures after 10 s. Individual HTTP calls have a 1 s timeout; they do not block
 the monitoring thread. Stop/restart the receiver to demonstrate retention and
-reconnection. The real HMS backend still needs an implementation of this adapter
-or a replacement `FaultSender`/event sender using the agreed protocol.
+reconnection.
 
 Runtime databases are ignored by Git. Existing databases gain the audit/recovery
 tables and fault metadata columns without resetting inventory or deleting history.
