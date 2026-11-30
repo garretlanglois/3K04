@@ -14,7 +14,7 @@ from .models import InventoryRecord
 from .states import FaultType, State
 from .storage import FaultStore, InventoryStore
 from .communication import DeliveryWorker, HttpSender
-from .hms_link import cabinet_heartbeats
+from .hms_link import cabinet_link
 
 
 T_TELEM = 10  # Seconds between status updates, from the requirements constants.
@@ -92,12 +92,12 @@ def main(argv=None) -> None:
         return
 
     try:
-        with cabinet_heartbeats((c.cabinet_id for c in cabinets), logger) as poll_hms:
+        with cabinet_link((c.cabinet_id for c in cabinets), fault_path, inventory_path, logger) as hms_status:
             if options.gui:
                 from .ui import run_ui
-                run_ui(cabinets, authorization_service, delivery, poll_hms)
+                run_ui(cabinets, authorization_service, delivery, hms_status)
             else:
-                _monitor(cabinets, delivery, logger, poll_hms)
+                _monitor(cabinets, delivery, logger, hms_status)
     except KeyboardInterrupt:
         print("ADC stopped.")
         logger.info("ADC stopped.")
@@ -108,12 +108,10 @@ def main(argv=None) -> None:
         inventory_store.close()
 
 
-def _monitor(cabinets, delivery, logger, poll_hms=None) -> None:
+def _monitor(cabinets, delivery, logger, hms_status=None) -> None:
     """Poll hardware continuously and print periodic console status."""
     next_status = time.monotonic()
     while True:
-        if poll_hms:
-            poll_hms()
         for cabinet in cabinets:
             cabinet.check_hardware()
         current_status = time.monotonic()
@@ -132,6 +130,10 @@ def _monitor(cabinets, delivery, logger, poll_hms=None) -> None:
                     logger.info('ADC %s state: %s | medication=%s | stock=%s',
                                 cabinet.cabinet_id, cabinet.state.name,
                                 inventory.medication_id, inventory.quantity)
-            print('Event delivery: ' + ('online' if delivery and delivery.online else 'offline; events retained'), flush=True)
+            if hms_status:
+                for cabinet, status in hms_status.items():
+                    print(f'{cabinet}: {status}', flush=True)
+            else:
+                print('Event delivery: ' + ('online' if delivery and delivery.online else 'offline; events retained'), flush=True)
             next_status = current_status + T_TELEM
         time.sleep(0.1)
