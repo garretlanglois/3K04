@@ -1,4 +1,4 @@
-"""Deliver saved ADC events to the HMS."""
+"""Deliver saved ADC records to the HTTP demo receiver."""
 
 from typing import Protocol
 import json
@@ -23,7 +23,6 @@ def deliver_pending(store: FaultStore, sender: FaultSender) -> int:
     """Try pending faults once; retain original records until their exact ACK.
 
     Run from communication scheduling, not the time-sensitive monitoring loop.
-    No production HMS transport is implemented here.
     """
     delivered = 0
     for fault in store.pending():
@@ -55,7 +54,7 @@ def _transaction_payload(transaction: InventoryTransaction) -> dict:
 class HttpSender:
     """Small replaceable JSON transport. Pair with adc.mock_hms for a local demo.
 
-    This is a demo interface, not the team's unimplemented ZeroMQ contract.
+    The cabinet's ZeroMQ connection to the HMS is implemented in hms_link.
     """
 
     def __init__(self, url, token):
