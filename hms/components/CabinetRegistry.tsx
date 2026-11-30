@@ -46,15 +46,17 @@ export function CabinetRegistry({
   cabinets,
   wards,
   canEdit,
+  simulatorIds,
 }: {
   cabinets: RegistryCabinet[];
   wards: Ward[];
   canEdit: boolean;
+  simulatorIds: string[];
 }) {
   return (
     <div className="flex flex-col gap-8">
       {canEdit ? (
-        <RegisterForm wards={wards} />
+        <RegisterForm wards={wards} simulatorIds={simulatorIds} />
       ) : (
         <p className="text-sm">Only IT Admins can edit the ADC registry.</p>
       )}
@@ -111,7 +113,13 @@ export function CabinetRegistry({
   );
 }
 
-function RegisterForm({ wards }: { wards: Ward[] }) {
+function RegisterForm({
+  wards,
+  simulatorIds,
+}: {
+  wards: Ward[];
+  simulatorIds: string[];
+}) {
   const [state, action, pending] = useActionState(
     counted(registerAction),
     IDLE,
@@ -129,11 +137,17 @@ function RegisterForm({ wards }: { wards: Ward[] }) {
           <input
             id="register-cabinet"
             name="cabinetId"
+            list="simulator-cabinets"
             required
             maxLength={64}
-            placeholder="ADC-11"
+            placeholder={simulatorIds[0] ?? "ADC-11"}
             className={inputClass}
           />
+          <datalist id="simulator-cabinets">
+            {simulatorIds.map((id) => (
+              <option key={id} value={id} />
+            ))}
+          </datalist>
         </div>
         <WardFields key={state.round} wards={wards} idPrefix="register" />
         <Button type="submit" disabled={pending}>

@@ -24,8 +24,9 @@ proxy, and the ADC operator window. Output is labelled `[proxy]`, `[next]`, and
 one process also stops the others. To select a different Python installation,
 run `ADC_PYTHON=/path/to/python ./start.sh`.
 
-To see the cabinets online, sign in to the HMS as an IT Admin and register
-`CAB1`, `CAB2`, and `CAB3` on the **Cabinets** page. Copy each cabinet's issued
+The launcher loads the simulator’s medication and staff IDs into the HMS.
+To see the cabinets online, sign in as an IT Admin and register
+`CAB1`, `CAB2`, and `CAB3` using the ID suggestions on the **Cabinets** page. Copy each cabinet's issued
 key into its matching variable and restart the launcher in that shell:
 
 ```bash
@@ -40,6 +41,18 @@ connection. Cabinets without a key run locally. Dispenses, inventory, and alarms
 still use the ADC's existing event delivery path. The launcher supplies the demo
 proxy's public key. For a different proxy, set `ADC_ZMQ_ENDPOINT` and
 `ADC_ZMQ_SERVER_KEY` to its address and CURVE public key.
+
+The simulator and HMS read cabinet IDs and medication definitions from the
+[same catalog](adc/src/adc/simulator_catalog.json). The
+[staff list](adc/src/adc/authorization_users.json) supplies the badge ID, role,
+and initial active status for each simulator user. On later starts the HMS adds
+missing references and keeps existing account settings and medication limits.
+For example, both systems recognize medication `DEMO-ACET` and staff member
+`TEST-NURSE-001`. The HMS rejects unknown references with `DATA_ERROR`.
+
+If you start the two applications in separate terminals, set
+`HMS_SIMULATOR_CATALOG_DIR` to the absolute path of `adc/src/adc` before
+starting the HMS to enable the same import.
 
 ## Running the HMS
 

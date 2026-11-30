@@ -266,3 +266,23 @@ test("a message naming another cabinet gets WRONG_CABINET, addressed back to its
   });
   expect(await snapshot()).toEqual(before);
 });
+
+test("registered cabinets cannot introduce an unknown staff or medication ID in an event", async () => {
+  const before = await snapshot();
+  for (const reference of [
+    { user_id: "UNKNOWN-STAFF" },
+    { medication_id: "UNKNOWN-MED" },
+  ]) {
+    const message = h.message("EVENT", {
+      records: [{ event_type: "DISPENSE_COMPLETED", ...reference }],
+    });
+    expect(await exchange(adc1, "ADC-1", message)).toMatchObject({
+      message_type: "NACK",
+      payload: {
+        error_code: "DATA_ERROR",
+        reply_to: JSON.parse(message).message_id,
+      },
+    });
+  }
+  expect(await snapshot()).toEqual(before);
+});
