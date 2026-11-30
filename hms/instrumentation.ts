@@ -23,6 +23,12 @@ export async function register() {
   const { ensureDemoAccounts } = await import("./lib/accounts/demoAccounts");
   await ensureDemoAccounts();
 
+  if (process.env.HMS_SIMULATOR_CATALOG_DIR) {
+    const { ensureSimulatorCatalog } =
+      await import("./lib/adc/simulatorCatalog");
+    await ensureSimulatorCatalog(process.env.HMS_SIMULATOR_CATALOG_DIR);
+  }
+
   // Connects to the ZeroMQ proxy to talk to the ADCs.
   const { startAdcLink } = await import("./lib/adc/adcLink");
   startAdcLink();

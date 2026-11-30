@@ -21,7 +21,7 @@ adc = "adc.app:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-adc = ["authorization_users.json"]
+adc = ["authorization_users.json", "simulator_catalog.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,5 +1,6 @@
 """Wire up the ADC and start the operator window or console monitor."""
 import argparse
+import json
 import os
 import sqlite3
 import time
@@ -17,30 +18,38 @@ from .hms_link import cabinet_link
 
 
 T_TELEM = 10  # Seconds between status updates, from the requirements constants.
+CATALOG = json.loads(Path(__file__).with_name('simulator_catalog.json').read_text(encoding='utf-8'))
+_MEDICATIONS_BY_ID = {med['medication_id']: med for med in CATALOG['medications']}
+_DEFAULT_QUANTITY = object()
 
 
-class Acetaminophen(InventoryRecord):
-    """Synthetic demonstration stock; counts/limits are example configuration."""
+class _CatalogMedication(InventoryRecord):
+    """Construct a named simulator medication, with an optional starting count."""
 
-    def __init__(self, quantity=40, *, cabinet_id='CAB1'):
-        super().__init__('DEMO-ACET', 'Acetaminophen', cabinet_id, quantity, max_dispense=5)
-
-
-class Ibuprofen(InventoryRecord):
-    def __init__(self, quantity=30, *, cabinet_id='CAB1'):
-        super().__init__('DEMO-IBU', 'Ibuprofen', cabinet_id, quantity, max_dispense=4)
+    def __init__(self, quantity=_DEFAULT_QUANTITY, *, cabinet_id=CATALOG['cabinet_ids'][0]):
+        fields = self.template.copy()
+        if quantity is not _DEFAULT_QUANTITY:
+            fields['quantity'] = quantity
+        super().__init__(cabinet_id=cabinet_id, **fields)
 
 
-class VitaminC(InventoryRecord):
-    def __init__(self, quantity=25, *, cabinet_id='CAB1'):
-        super().__init__('DEMO-VITC', 'Vitamin C', cabinet_id, quantity, max_dispense=10)
+class Acetaminophen(_CatalogMedication):
+    template = _MEDICATIONS_BY_ID['DEMO-ACET']
+
+
+class Ibuprofen(_CatalogMedication):
+    template = _MEDICATIONS_BY_ID['DEMO-IBU']
+
+
+class VitaminC(_CatalogMedication):
+    template = _MEDICATIONS_BY_ID['DEMO-VITC']
 
 
 def create_cabinets(logger, fault_store, inventory_store, authorization_service):
     """Create three independent ADCs, each stocked with all demo medications."""
     cabinets = []
-    for cabinet_id in ('CAB1', 'CAB2', 'CAB3'):
-        medications = [kind(cabinet_id=cabinet_id) for kind in (Acetaminophen, Ibuprofen, VitaminC)]
+    for cabinet_id in CATALOG['cabinet_ids']:
+        medications = [InventoryRecord(cabinet_id=cabinet_id, **med) for med in CATALOG['medications']]
         hardware = SimulatedDrawers(logger)
         hardware.add_drawer(Drawer())
         cabinet = CabinetStateMachine(hardware, logger,
@@ -79,7 +88,7 @@ def main(argv=None) -> None:
             store.close()
         if inventory_store is not None:
             inventory_store.close()
-        print(f'ADC CAB1: STORAGE_FAULT — startup blocked; records unavailable: {exc}', flush=True)
+        print(f'ADC: STORAGE_FAULT — startup blocked; records unavailable: {exc}', flush=True)
         return
 
     try:

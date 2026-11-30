@@ -3,6 +3,7 @@
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/hms"
+export HMS_SIMULATOR_CATALOG_DIR="$(cd ../adc/src/adc && pwd)"
 
 if ! command -v node >/dev/null || ! command -v npm >/dev/null; then
   echo "Node.js and npm are required to run the HMS." >&2

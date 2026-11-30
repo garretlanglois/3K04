@@ -9,6 +9,7 @@
 import { Suspense } from "react";
 import { CabinetRegistry } from "@/components/CabinetRegistry";
 import { canEditRegistry, getRegistry } from "@/lib/adc/registry";
+import { readSimulatorCatalog } from "@/lib/adc/simulatorCatalog";
 import { requireUser } from "@/lib/accounts/session";
 
 export default function CabinetsPage() {
@@ -37,9 +38,20 @@ async function Registry() {
     );
   }
 
+  const directory = process.env.HMS_SIMULATOR_CATALOG_DIR;
+  const simulatorIds =
+    directory && canEditRegistry(user)
+      ? (await readSimulatorCatalog(directory)).cabinet_ids
+      : [];
+  const registered = new Set(
+    registry.cabinets.map((cabinet) => cabinet.cabinetId.toLowerCase()),
+  );
   return (
     <CabinetRegistry
       cabinets={registry.cabinets}
+      simulatorIds={simulatorIds.filter(
+        (id) => !registered.has(id.toLowerCase()),
+      )}
       wards={registry.wards}
       canEdit={canEditRegistry(user)}
     />

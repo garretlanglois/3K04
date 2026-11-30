@@ -1,0 +1,8 @@
+{
+  "cabinet_ids": ["CAB1", "CAB2", "CAB3"],
+  "medications": [
+    {"medication_id": "DEMO-ACET", "medication_name": "Acetaminophen", "quantity": 40, "max_dispense": 5},
+    {"medication_id": "DEMO-IBU", "medication_name": "Ibuprofen", "quantity": 30, "max_dispense": 4},
+    {"medication_id": "DEMO-VITC", "medication_name": "Vitamin C", "quantity": 25, "max_dispense": 10}
+  ]
+}

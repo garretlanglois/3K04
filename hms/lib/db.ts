@@ -747,6 +747,7 @@ export async function insertUser(
     passwordHash: string;
     badgeId: string | null;
     role: string;
+    active?: boolean;
     now: number;
   },
 ): Promise<void> {
@@ -755,15 +756,69 @@ export async function insertUser(
     `INSERT INTO users
        (user_id, username, password_hash, badge_id, role_id, is_active,
         created_at, updated_at)
-     VALUES (?, ?, ?, ?, (SELECT role_id FROM roles WHERE name = ?), 1, ?, ?)`,
+     VALUES (?, ?, ?, ?, (SELECT role_id FROM roles WHERE name = ?), ?, ?, ?)`,
     user.userId,
     user.username,
     user.passwordHash,
     user.badgeId,
     user.role,
+    user.active === false ? 0 : 1,
     user.now,
     user.now,
   );
+}
+
+// Import simulator references by their wire IDs. Keep HMS edits on subsequent runs.
+export async function importSimulatorReferences(
+  medications: {
+    medication_id: string;
+    medication_name: string;
+    max_dispense: number;
+  }[],
+  staff: {
+    userId: string;
+    role: string;
+    active: boolean;
+    passwordHash: string;
+  }[],
+  now: number,
+): Promise<void> {
+  await withTransaction(async (db) => {
+    for (const med of medications) {
+      await db.run(
+        `INSERT INTO medications (medication_id, name, max_dispense) VALUES (?, ?, ?)
+         ON CONFLICT(medication_id) DO NOTHING`,
+        med.medication_id,
+        med.medication_name,
+        med.max_dispense,
+      );
+    }
+    for (const person of staff) {
+      const { userId } = person;
+      if (await db.get("SELECT 1 FROM users WHERE user_id = ?", userId))
+        continue;
+      const username = `adc.${userId.toLowerCase()}`;
+      const conflict = await db.get(
+        "SELECT user_id FROM users WHERE badge_id = ? OR username = ? COLLATE NOCASE",
+        userId,
+        username,
+      );
+      if (conflict) {
+        throw new Error(
+          `Cannot import simulator staff ${userId}: badge or username belongs to HMS user ${conflict.user_id}.`,
+        );
+      }
+      await insertUser(db, { ...person, badgeId: userId, username, now });
+      await logAction(db, {
+        action: "USER_CREATED",
+        targetType: "USER",
+        targetId: userId,
+        outcome: "SUCCESS",
+        details: { source: "ADC_SIMULATOR", role: person.role },
+        now,
+      });
+    }
+  });
 }
 
 // Changes a user's role and active flag, and the password hash if one is
