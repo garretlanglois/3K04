@@ -11,6 +11,7 @@ requires-python = ">=3.11"
 dependencies = []
 
 [project.optional-dependencies]
+hms = ["pyzmq>=25"]
 dev = ["pytest"]
 
 [project.scripts]

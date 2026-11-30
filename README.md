@@ -8,11 +8,13 @@ Repository for code for the SFWRENG 3K04 course
 
 ## Running the HMS and ADC together
 
-On macOS or Linux, install the HMS dependencies once, then run the start script
-from the repository root. You also need Python 3.11 or later with Tkinter.
+On macOS or Linux, run these commands from the repository root with Python
+3.11 or later and Tkinter. The first three commands install the dependencies once.
 
 ```bash
 npm --prefix hms ci
+python3 -m venv adc/.venv
+adc/.venv/bin/python -m pip install -e './adc[hms]'
 ./start.sh
 ```
 
@@ -22,9 +24,22 @@ proxy, and the ADC operator window. Output is labelled `[proxy]`, `[next]`, and
 one process also stops the others. To select a different Python installation,
 run `ADC_PYTHON=/path/to/python ./start.sh`.
 
-The launcher starts both applications. The ADC's optional HTTP delivery adapter
-and the HMS's ZeroMQ interface still use different protocols, so launching them
-together does not connect ADC events to the HMS dashboard.
+To see the cabinets online, sign in to the HMS as an IT Admin and register
+`CAB1`, `CAB2`, and `CAB3` on the **Cabinets** page. Copy each cabinet's issued
+key into its matching variable and restart the launcher in that shell:
+
+```bash
+export ADC_CAB1_CREDENTIAL='<key issued for CAB1>'
+export ADC_CAB2_CREDENTIAL='<key issued for CAB2>'
+export ADC_CAB3_CREDENTIAL='<key issued for CAB3>'
+./start.sh
+```
+
+Each configured cabinet sends a heartbeat every 10 seconds over its own encrypted
+connection. Cabinets without a key run locally. Dispenses, inventory, and alarms
+still use the ADC's existing event delivery path. The launcher supplies the demo
+proxy's public key. For a different proxy, set `ADC_ZMQ_ENDPOINT` and
+`ADC_ZMQ_SERVER_KEY` to its address and CURVE public key.
 
 ## Running the HMS
 

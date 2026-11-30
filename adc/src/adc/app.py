@@ -13,6 +13,7 @@ from .models import InventoryRecord
 from .states import FaultType, State
 from .storage import FaultStore, InventoryStore
 from .communication import DeliveryWorker, HttpSender
+from .hms_link import cabinet_heartbeats
 
 
 T_TELEM = 10  # Seconds between status updates, from the requirements constants.
@@ -82,11 +83,12 @@ def main(argv=None) -> None:
         return
 
     try:
-        if options.gui:
-            from .ui import run_ui
-            run_ui(cabinets, authorization_service, delivery)
-            return
-        _monitor(cabinets, delivery, logger)
+        with cabinet_heartbeats((c.cabinet_id for c in cabinets), logger) as poll_hms:
+            if options.gui:
+                from .ui import run_ui
+                run_ui(cabinets, authorization_service, delivery, poll_hms)
+            else:
+                _monitor(cabinets, delivery, logger, poll_hms)
     except KeyboardInterrupt:
         print("ADC stopped.")
         logger.info("ADC stopped.")
@@ -97,10 +99,12 @@ def main(argv=None) -> None:
         inventory_store.close()
 
 
-def _monitor(cabinets, delivery, logger) -> None:
+def _monitor(cabinets, delivery, logger, poll_hms=None) -> None:
     """Poll hardware continuously and print periodic console status."""
     next_status = time.monotonic()
     while True:
+        if poll_hms:
+            poll_hms()
         for cabinet in cabinets:
             cabinet.check_hardware()
         current_status = time.monotonic()
@@ -119,6 +123,6 @@ def _monitor(cabinets, delivery, logger) -> None:
                     logger.info('ADC %s state: %s | medication=%s | stock=%s',
                                 cabinet.cabinet_id, cabinet.state.name,
                                 inventory.medication_id, inventory.quantity)
-            print('HMS: ' + ('online' if delivery and delivery.online else 'offline; events retained'), flush=True)
+            print('Event delivery: ' + ('online' if delivery and delivery.online else 'offline; events retained'), flush=True)
             next_status = current_status + T_TELEM
         time.sleep(0.1)

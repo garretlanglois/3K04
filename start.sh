@@ -14,7 +14,11 @@ if [[ ! -x node_modules/.bin/concurrently ]]; then
   exit 1
 fi
 
+if [[ -z "${ADC_PYTHON:-}" && -x ../adc/.venv/bin/python ]]; then
+  ADC_PYTHON=../adc/.venv/bin/python
+fi
 export ADC_PYTHON="${ADC_PYTHON:-python3}"
+export ADC_ZMQ_SERVER_KEY="${ADC_ZMQ_SERVER_KEY:-$(node -p "require('./zmq/curve-keys.json').serverPublicKey")}"
 if ! "$ADC_PYTHON" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
   echo "Python 3.11+ is required. Set ADC_PYTHON to your Python executable if needed." >&2
   exit 1
