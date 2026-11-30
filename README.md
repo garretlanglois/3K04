@@ -6,6 +6,26 @@ Repository for code for the SFWRENG 3K04 course
 - [ADC demo cheat sheet](adc/README.md) follows a dispense from startup through confirmation and fault handling.
 - [HMS](hms/README.md): Part B hospital monitoring application.
 
+## Running the HMS and ADC together
+
+On macOS or Linux, install the HMS dependencies once, then run the start script
+from the repository root. You also need Python 3.11 or later with Tkinter.
+
+```bash
+npm --prefix hms ci
+./start.sh
+```
+
+This starts the HMS at [http://localhost:3000](http://localhost:3000), its ZeroMQ
+proxy, and the ADC operator window. Output is labelled `[proxy]`, `[next]`, and
+`[adc]`. Press Ctrl+C to stop everything; closing the ADC window or exiting any
+one process also stops the others. To select a different Python installation,
+run `ADC_PYTHON=/path/to/python ./start.sh`.
+
+The launcher starts both applications. The ADC's optional HTTP delivery adapter
+and the HMS's ZeroMQ interface still use different protocols, so launching them
+together does not connect ADC events to the HMS dashboard.
+
 ## Running the HMS
 
 The Hospital Management System (HMS) is in the `hms` folder. Install its
