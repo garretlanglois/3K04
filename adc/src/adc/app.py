@@ -14,10 +14,9 @@ from .models import InventoryRecord
 from .states import FaultType, State
 from .storage import FaultStore, InventoryStore
 from .communication import DeliveryWorker, HttpSender
-from .hms_link import cabinet_link
+from .hms_link import T_TELEM, cabinet_link
 
 
-T_TELEM = 10  # Seconds between status updates, from the requirements constants.
 CATALOG = json.loads(Path(__file__).with_name('simulator_catalog.json').read_text(encoding='utf-8'))
 _MEDICATIONS_BY_ID = {med['medication_id']: med for med in CATALOG['medications']}
 _DEFAULT_QUANTITY = object()
@@ -92,7 +91,7 @@ def main(argv=None) -> None:
         return
 
     try:
-        with cabinet_link((c.cabinet_id for c in cabinets), fault_path, inventory_path, logger) as hms_status:
+        with cabinet_link(cabinets, fault_path, inventory_path, logger) as hms_status:
             if options.gui:
                 from .ui import run_ui
                 run_ui(cabinets, authorization_service, delivery, hms_status)

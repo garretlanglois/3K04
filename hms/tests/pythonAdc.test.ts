@@ -1,14 +1,15 @@
 // From hms/: ADC_PYTHON=../adc/.venv/bin/python npm test -- pythonAdc
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { cpSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { createInterface } from "node:readline";
 import keys from "../zmq/curve-keys.json";
 import { startHarness } from "./support/adcHarness";
 
 const python = process.env.ADC_PYTHON;
 (python ? test : test.skip)(
-  "Registered Python cabinets share HMS IDs and report dispenses, inventory and alarm clearance",
+  "Registered Python cabinets report live status, dispenses, inventory and alarm clearance to the HMS",
   async () => {
     const h = await startHarness("python-adc");
     try {
@@ -16,6 +17,7 @@ const python = process.env.ADC_PYTHON;
         await import("../lib/adc/simulatorCatalog");
       const { createUser, login } = await import("../lib/accounts/auth");
       const { registerCabinet } = await import("../lib/adc/registry");
+      const { sendMessage } = await import("../lib/adc/adcLink");
       const cabinetIds = await ensureSimulatorCatalog(
         path.resolve("../adc/src/adc"),
       );
@@ -41,32 +43,33 @@ const python = process.env.ADC_PYTHON;
         filter: (file) =>
           !["logs", "__pycache__"].includes(path.basename(file)),
       });
-      const action = (name: string) =>
-        JSON.parse(
-          execFileSync(
-            python!,
-            [
-              "tests/support/pythonAdcAction.py",
-              name,
-              path.resolve(src, "../data"),
-            ],
-            { env: { ...process.env, PYTHONPATH: src }, encoding: "utf8" },
-          ),
-        );
-      const adc = spawn(python!, ["-m", "adc"], {
-        env: {
-          ...process.env,
-          PYTHONPATH: src,
-          ADC_HMS_URL: "",
-          ADC_ZMQ_ENDPOINT: h.endpoint,
-          ADC_ZMQ_SERVER_KEY: keys.serverPublicKey,
-          ...credentials,
-          ADC_CAB3_CREDENTIAL: "incorrect-key",
+      const adc = spawn(
+        python!,
+        ["tests/support/pythonAdcAction.py", path.resolve(src, "../data")],
+        {
+          env: {
+            ...process.env,
+            PYTHONPATH: src,
+            ADC_HMS_URL: "",
+            ADC_ZMQ_ENDPOINT: h.endpoint,
+            ADC_ZMQ_SERVER_KEY: keys.serverPublicKey,
+            ...credentials,
+            ADC_CAB3_CREDENTIAL: "incorrect-key",
+          },
+          stdio: ["pipe", "pipe", "inherit"],
         },
-        stdio: ["ignore", "ignore", "inherit"],
-      });
+      );
       await once(adc, "spawn");
       const exited = once(adc, "close");
+      const replies = createInterface({ input: adc.stdout })[
+        Symbol.asyncIterator
+      ]();
+      const action = async (name: string) => {
+        adc.stdin.write(name + "\n");
+        const reply = await replies.next();
+        if (reply.done) throw new Error(`ADC exited during ${name}`);
+        return JSON.parse(reply.value);
+      };
       try {
         await h.waitFor(() =>
           h.db.get(
@@ -76,13 +79,21 @@ const python = process.env.ADC_PYTHON;
         );
         const online = () =>
           h.db.all(
-            "SELECT cabinet_id FROM cabinet_status WHERE connection_state = 'ONLINE' ORDER BY cabinet_id",
+            "SELECT cabinet_id, mode FROM cabinet_status WHERE connection_state = 'ONLINE' ORDER BY cabinet_id",
           );
-        await h.waitFor(async () => (await online()).length >= 2);
-        expect(await online()).toEqual([
-          { cabinet_id: "CAB1" },
-          { cabinet_id: "CAB2" },
-        ]);
+        const expectModes = async (first: string) => {
+          await h.waitFor(async () => {
+            const cabinets = await online();
+            return (
+              cabinets[0]?.mode === first && cabinets[1]?.mode === "NORMAL"
+            );
+          }, 2000);
+          expect(await online()).toEqual([
+            { cabinet_id: "CAB1", mode: first },
+            { cabinet_id: "CAB2", mode: "NORMAL" },
+          ]);
+        };
+        await expectModes("NORMAL");
         // Compare the running ADC's actual local stock with HMS registration and medications.
         await h.db.run(
           "ATTACH DATABASE ? AS adc_stock",
@@ -126,7 +137,25 @@ const python = process.env.ADC_PYTHON;
             cabinet,
           );
         await h.waitFor(async () => (await stock("CAB1"))?.quantity === 40);
-        const { dispensedAt, alarmId, raisedAt } = action("dispense-and-raise");
+        const { dispensedAt, alarmId, raisedAt } =
+          await action("dispense-and-raise");
+        await expectModes("FAULT");
+        const latestFaultStatus = async () =>
+          (
+            await h.db.get(
+              `SELECT MAX(rowid) AS id FROM received_messages WHERE cabinet_id = 'CAB1'
+             AND message_type = 'STATUS' AND json_extract(payload_json, '$.mode') = 'FAULT'`,
+            )
+          ).id;
+        // Two prompts in a single heartbeat interval distinguish replies from periodic reports.
+        for (let i = 0; i < 2; i++) {
+          const prior = await latestFaultStatus();
+          await sendMessage("CAB1", "STATUS_REQUEST", {});
+          await h.waitFor(
+            async () => (await latestFaultStatus()) > prior,
+            2000,
+          );
+        }
         const alarm = () =>
           h.db.get(
             "SELECT cabinet_id, type, severity, raised_at, cleared_at FROM alarms WHERE alarm_id = ?",
@@ -162,7 +191,8 @@ const python = process.env.ADC_PYTHON;
             occurred_at: dispensedAt,
           },
         ]);
-        const { clearedAt } = action("clear");
+        const { clearedAt } = await action("clear");
+        await expectModes("NORMAL");
         await h.waitFor(async () => (await alarm())?.cleared_at === clearedAt);
         expect((await alarm()).raised_at).toBe(raisedAt);
         const messages = await h.db.all(
@@ -174,8 +204,22 @@ const python = process.env.ADC_PYTHON;
           { cleared_at: null },
           { cleared_at: clearedAt },
         ]);
+        const heartbeats = () =>
+          h.db.all(`
+            SELECT cabinet_id, occurred_at FROM received_messages WHERE message_type = 'HEARTBEAT'
+            ORDER BY cabinet_id, occurred_at
+          `);
+        await h.waitFor(async () => (await heartbeats()).length >= 4, 12000);
+        const beats = await heartbeats();
+        for (const id of ["CAB1", "CAB2"]) {
+          const times = beats.filter((row) => row.cabinet_id === id);
+          expect(times.length).toBeGreaterThanOrEqual(2);
+          const seconds = times[1].occurred_at - times[0].occurred_at;
+          expect(seconds).toBeGreaterThanOrEqual(9);
+          expect(seconds).toBeLessThanOrEqual(11);
+        }
       } finally {
-        adc.kill("SIGINT");
+        adc.stdin.end();
         await exited;
       }
     } finally {

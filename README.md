@@ -36,8 +36,12 @@ export ADC_CAB3_CREDENTIAL='<key issued for CAB3>'
 ./start.sh
 ```
 
-Each configured cabinet sends a heartbeat every 10 seconds over its encrypted
-connection. The HMS receives cabinet activity in **Reports & History**, stock
+Each configured cabinet sends a heartbeat and its current mode over its encrypted
+connection at startup and every 10 seconds. It also reports mode changes and
+answers an HMS `STATUS_REQUEST` with a fresh `STATUS` for that cabinet. Modes are
+`NORMAL`, `SELF_TEST`, `FAULT`, and `MAINTENANCE`.
+
+The HMS receives cabinet activity in **Reports & History**, stock
 counts in inventory, and fault raises and clearances in **Alarms**. Messages
 carry the original observation time in Unix seconds. The simulator uses one
 drawer (`DRAWER-1`) per cabinet and reports quantities separately by medication.
