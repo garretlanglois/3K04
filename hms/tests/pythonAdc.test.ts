@@ -1,10 +1,7 @@
 // From hms/: ADC_PYTHON=../adc/.venv/bin/python npm test -- pythonAdc
-import { spawn } from "node:child_process";
-import { once } from "node:events";
-import { cpSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
-import { createInterface } from "node:readline";
-import keys from "../zmq/curve-keys.json";
+import { copyPythonAdc, startPythonAdc } from "./support/pythonAdc";
 import { startHarness } from "./support/adcHarness";
 
 const python = process.env.ADC_PYTHON;
@@ -36,40 +33,12 @@ const python = process.env.ADC_PYTHON;
           { cabinetId, newWardName: "Test ward" },
         );
       }
-      // The ADC stores logs and databases beside its source. Run an isolated copy.
-      const src = path.join(path.dirname(h.db.config.filename), "src");
-      cpSync(path.resolve("../adc/src/adc"), path.join(src, "adc"), {
-        recursive: true,
-        filter: (file) =>
-          !["logs", "__pycache__"].includes(path.basename(file)),
+      const src = copyPythonAdc(h.db.config.filename);
+      const adc = await startPythonAdc(src, h.endpoint, {
+        ...credentials,
+        ADC_CAB3_CREDENTIAL: "incorrect-key",
       });
-      const adc = spawn(
-        python!,
-        ["tests/support/pythonAdcAction.py", path.resolve(src, "../data")],
-        {
-          env: {
-            ...process.env,
-            PYTHONPATH: src,
-            ADC_HMS_URL: "",
-            ADC_ZMQ_ENDPOINT: h.endpoint,
-            ADC_ZMQ_SERVER_KEY: keys.serverPublicKey,
-            ...credentials,
-            ADC_CAB3_CREDENTIAL: "incorrect-key",
-          },
-          stdio: ["pipe", "pipe", "inherit"],
-        },
-      );
-      await once(adc, "spawn");
-      const exited = once(adc, "close");
-      const replies = createInterface({ input: adc.stdout })[
-        Symbol.asyncIterator
-      ]();
-      const action = async (name: string) => {
-        adc.stdin.write(name + "\n");
-        const reply = await replies.next();
-        if (reply.done) throw new Error(`ADC exited during ${name}`);
-        return JSON.parse(reply.value);
-      };
+      const { action } = adc;
       try {
         await h.waitFor(() =>
           h.db.get(
@@ -219,8 +188,7 @@ const python = process.env.ADC_PYTHON;
           expect(seconds).toBeLessThanOrEqual(11);
         }
       } finally {
-        adc.stdin.end();
-        await exited;
+        await adc.stop();
       }
     } finally {
       await h.stop();

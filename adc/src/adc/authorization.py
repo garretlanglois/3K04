@@ -1,71 +1,49 @@
-"""Cached role checks and audited sign-in for the cabinet.
-
-The existing synthetic staff-ID cache simulates badge input. Managed cache
-updates, inactivity expiry, and emergency authorization remain separate work.
-"""
+"""Cached cabinet permissions and audited operator sign-in."""
 
 import json
 import logging
+from copy import copy
 from pathlib import Path
+
+from .hms_config import ROLE_OPERATIONS, permits
 
 
 class authorization:
     def __init__(self, logger):
         self.logger = logger
-        self.json_path = Path(__file__).with_name('authorization_users.json')
-        with self.json_path.open("r", encoding="utf-8") as f:
-            self.authorization_data = json.load(f)
-        self.nurse_permissions = {
-            user["user_id"]: user["authenticated"]
-            for user in self.authorization_data["users_by_role"]["nurse"]
-        }
-        self.pharmacist_permissions = {
-            user["user_id"]: user["authenticated"]
-            for user in self.authorization_data["users_by_role"]["pharmacist"]
-        }
-        self.technician_permissions = {
-            user["user_id"]: user["authenticated"]
-            for user in self.authorization_data["users_by_role"]["technician"]
-        }
+        self.store = None
+        fixture = json.loads(Path(__file__).with_name('authorization_users.json').read_text(encoding='utf-8'))
+        self.defaults = [
+            {'user_id': user['user_id'], 'badge_id': user['user_id'],
+             'role': 'MAINTENANCE_TECHNICIAN' if role == 'technician' else role.upper()}
+            for role, users in fixture['users_by_role'].items() for user in users if user['authenticated'] is True
+        ]
+
+    def for_cabinet(self, store, cabinet_id):
+        local = copy(self)
+        local.store, local.cabinet_id = store, cabinet_id
+        return local
+
+    def _users(self):
+        items = self.store.config_items(self.cabinet_id, 'AUTHORIZED_USERS') if self.store else None
+        return self.defaults if items is None else items
+
+    def resolve_badge(self, badge, operation):
+        if not badge:
+            return None
+        return next((user['user_id'] for user in self._users() if user['badge_id'] == badge
+                     and operation in ROLE_OPERATIONS[user['role']]), None)
 
     def check_cabinet_access(self, user_id: str, role: str) -> bool:
-        """Check if the user has access to the specified cabinet."""
-        if role == "nurse":
-            permissions = self.nurse_permissions
-        elif role == "pharmacist":
-            permissions = self.pharmacist_permissions
-        elif role == "technician":
-            permissions = self.technician_permissions
-        else:
-            self.logger.warning(f"User {user_id} has an unknown role: {role}.")
+        if not isinstance(role, str):
             return False
-
-        if user_id not in permissions:
-            self.logger.warning(f"User {user_id} with role {role} is not in the database of authorized users for cabinet access.")
-            return False
-        allowed = permissions[user_id] is True
-        status = 'authorized' if allowed else 'not authorized'
-        self.logger.info(f"User {user_id} with role {role} is {status} for cabinet access.")
-        return allowed
+        role = 'MAINTENANCE_TECHNICIAN' if role == 'technician' else role.upper()
+        return bool(ROLE_OPERATIONS.get(role)) and any(
+            user['user_id'] == user_id and user['role'] == role and user['badge_id'] is not None
+            for user in self._users())
 
     def check_operation(self, user_id: str, operation: str) -> bool:
-        """Look up the cached role rather than accepting a role from the caller.
-
-        The legacy 'technician' fixture means maintenance technician. Pharmacy
-        technicians must be represented separately as 'pharmacy_technician'.
-        """
-        permissions = {
-            'nurse': {'DISPENSE'},
-            'charge_nurse': {'DISPENSE'},
-            'pharmacist': {'DISPENSE', 'RESTOCK'},
-            'pharmacy_technician': {'RESTOCK'},
-            'technician': {'MAINTENANCE'},
-            'maintenance_technician': {'MAINTENANCE'},
-        }
-        matches = [(role, user) for role, users in self.authorization_data['users_by_role'].items()
-                   for user in users if user.get('user_id') == user_id]
-        allowed = (len(matches) == 1 and matches[0][1].get('authenticated') is True
-                   and operation in permissions.get(matches[0][0], set()))
+        allowed = permits(self._users(), user_id, operation)
         self.logger.log(logging.INFO if allowed else logging.WARNING,
                         '%s | staff=%s | operation=%s',
                         'AUTHORIZED' if allowed else 'DENIED', user_id, operation)
@@ -75,7 +53,7 @@ class authorization:
 class OperatorSession:
     """Track the signed-in operator and audit sign-in, denial and sign-out.
 
-    login() accepts a non-secret synthetic staff ID and requires cached DISPENSE
+    login() resolves the scanned badge to a staff ID and requires cached DISPENSE
     permission. Identity is established only after its audit event commits.
     require_user() rechecks the current cached permission before returning the ID
     for a controller request; the controller still owns mode/hardware/stock rules.
@@ -88,6 +66,7 @@ class OperatorSession:
     def __init__(self, authorization_service, audit_store, *, cabinet_id: str):
         self._authorization = authorization_service
         self._user_id: str | None = None
+        self._badge_id = None
         self.select_cabinet(audit_store, cabinet_id=cabinet_id)
 
     def select_cabinet(self, audit_store, *, cabinet_id: str) -> None:
@@ -96,6 +75,8 @@ class OperatorSession:
             raise ValueError('cabinet_id must be a nonempty string')
         if hasattr(self, '_cabinet_id') and cabinet_id != self._cabinet_id:
             self.logout()
+        # The dispensing service owns this cabinet's applied authorization snapshot.
+        self._authorization = getattr(audit_store, 'authorization', self._authorization)
         self._audit = audit_store
         self._cabinet_id = cabinet_id
 
@@ -115,20 +96,23 @@ class OperatorSession:
                                      outcome='REJECTED', reason='INVALID_BADGE_INPUT')
             raise ValueError('Demo badge ID must be a string')
         badge_id = badge_id.strip()
-        if not self._authorization.check_operation(badge_id, 'DISPENSE'):
+        user_id = self._authorization.resolve_badge(badge_id, 'DISPENSE')
+        if user_id is None:
             self._audit.record_event('AUTHENTICATION', cabinet_id=self._cabinet_id,
                                      outcome='DENIED', user_id=None, attempted_id=badge_id,
                                      operation='DISPENSE', reason='BADGE_NOT_PERMITTED')
             raise PermissionError('Badge is not permitted to dispense')
         self._audit.record_event('AUTHENTICATION', cabinet_id=self._cabinet_id,
-                                 outcome='SUCCESS', user_id=badge_id, operation='DISPENSE')
-        self._user_id = badge_id
-        return badge_id
+                                 outcome='SUCCESS', user_id=user_id, operation='DISPENSE')
+        self._user_id = user_id
+        self._badge_id = badge_id
+        return user_id
 
     def logout(self) -> None:
         """Revoke the current identity and record its actor; repeated logout is a no-op."""
         actor = self._user_id
         self._user_id = None
+        self._badge_id = None
         if actor is not None:
             self._audit.record_event('SIGN_OUT', cabinet_id=self._cabinet_id,
                                      outcome='SUCCESS', user_id=actor)
@@ -139,7 +123,7 @@ class OperatorSession:
             raise ValueError('operation must be a nonempty string')
         if self._user_id is None:
             reason = 'NOT_SIGNED_IN'
-        elif not self._authorization.check_operation(self._user_id, operation):
+        elif self._authorization.resolve_badge(self._badge_id, operation) != self._user_id:
             reason = 'PERMISSION_DENIED'
         else:
             return self._user_id

@@ -12,7 +12,12 @@ import { randomUUID } from "node:crypto";
 import { Dealer } from "zeromq";
 import { config } from "../../conf/config";
 import { T_ACK_SECONDS } from "../../conf/constants";
-import { markOutboundSent, selectDueOutbound } from "../db";
+import {
+  acknowledgeOutbound,
+  markOutboundRejected,
+  markOutboundSent,
+  selectDueOutbound,
+} from "../db";
 import { ingestAdcMessage } from "./adcIngest";
 import {
   ACKNOWLEDGED_MESSAGE_TYPES,
@@ -20,7 +25,7 @@ import {
   nowSeconds,
 } from "./adcProtocol";
 import { setProxyStatus } from "../dashboard/systemStatus";
-import { answerConfigRequest, confirmDelivery } from "./configSync";
+import { answerConfigRequest } from "./configSync";
 
 type AdcLink = {
   socket: Dealer;
@@ -150,14 +155,27 @@ async function handleFrames(frames: Buffer[]): Promise<void> {
         error: result.error,
       });
       return;
-    case "ignored":
-      if (result.messageType === "ACK") await confirmDelivery(cabinetId, raw);
-      if (result.messageType === "CONFIG_REQUEST") {
-        const answer = await answerConfigRequest(cabinetId, raw);
+    case "ignored": {
+      const command = result.message;
+      if (command.message_type === "ACK") {
+        await acknowledgeOutbound(
+          cabinetId,
+          command.payload.reply_to,
+          nowSeconds(),
+        );
+      } else if (command.message_type === "NACK") {
+        await markOutboundRejected(
+          cabinetId,
+          command.payload.reply_to,
+          command.payload.error_code,
+        );
+      } else {
+        const answer = await answerConfigRequest(cabinetId, command);
         if (answer) await sendMessage(cabinetId, answer.type, answer.payload);
         else await sendQueued(nowSeconds(), cabinetId);
       }
       return;
+    }
   }
 }
 
@@ -169,9 +187,14 @@ export async function sendQueued(
 ): Promise<void> {
   for (const m of await selectDueOutbound(now - T_ACK_SECONDS, cabinetId)) {
     const payload = JSON.parse(m.payload_json);
-    await sendMessage(m.cabinet_id, m.message_type, payload, m.message_id)
-      .then(() => markOutboundSent(m.message_id, now))
-      .catch(() => {});
+    // Record the attempt first so even an immediate ACK can confirm it.
+    await markOutboundSent(m.message_id, now);
+    await sendMessage(
+      m.cabinet_id,
+      m.message_type,
+      payload,
+      m.message_id,
+    ).catch(() => {});
   }
 }
 

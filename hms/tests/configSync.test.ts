@@ -220,6 +220,34 @@ test("an update the ADC doesn't acknowledge is resent every T_ACK", async () => 
   await tick(now);
   const first = (await h.receive(adcs["ADC-1"])) as HmsMessage;
   expect(first.message_type).toBe("CONFIG_UPDATE");
+  const reference = { reply_to: first.message_id };
+  for (const [header, code] of [
+    [{ cabinet_id: "ADC-2" }, "WRONG_CABINET"],
+    [{ protocol_version: 3 }, "MALFORMED"],
+    [{ occurred_at: h.now() + 120 }, "DATA_ERROR"],
+    [{ credential: "incorrect-key" }, "DATA_ERROR"],
+  ] as const) {
+    const invalid = h.message("ACK", reference, header);
+    await adcs["ADC-1"].send(invalid);
+    expect(await h.receive(adcs["ADC-1"])).toMatchObject({
+      message_type: "NACK",
+      payload: { reply_to: JSON.parse(invalid).message_id, error_code: code },
+    });
+  }
+  await adcs["ADC-1"].send(
+    h.message("NACK", {
+      ...reference,
+      error_code: "DATA_ERROR",
+      error: "Invalid update",
+    }),
+  );
+  const delivery = () =>
+    h.db.get(
+      "SELECT status, last_error FROM outbound_messages WHERE message_id = ?",
+      first.message_id,
+    );
+  await h.waitFor(async () => (await delivery()).last_error === "DATA_ERROR");
+  expect((await delivery()).status).toBe("SENT");
   const attempts = async () =>
     (
       await h.db.get(
@@ -237,4 +265,38 @@ test("an update the ADC doesn't acknowledge is resent every T_ACK", async () => 
 
   await ack(adcs["ADC-1"], again);
   await h.waitFor(async () => (await configCurrent("ADC-1")) === true);
+  expect(await delivery()).toEqual({
+    status: "ACKNOWLEDGED",
+    last_error: null,
+  });
+});
+
+test("concurrent publishers assign one new medication version and reject unknown future versions", async () => {
+  const latest = async () =>
+    (
+      await h.db.get(
+        "SELECT MAX(version) AS version FROM configuration_versions WHERE config_type='MEDICATIONS'",
+      )
+    ).version;
+  const before = await latest();
+  await h.db.run(
+    "UPDATE medications SET par_min = par_min + 1 WHERE medication_id = 'MED-1'",
+  );
+  await Promise.all([
+    configSync.publishConfigs(admin),
+    configSync.publishConfigs(admin),
+  ]);
+  expect(await latest()).toBe(before + 1);
+  const request = h.message("CONFIG_REQUEST", {
+    config_type: "MEDICATIONS",
+    version: before + 2,
+  });
+  await adcs["ADC-1"].send(request);
+  expect(await h.receive(adcs["ADC-1"])).toMatchObject({
+    message_type: "NACK",
+    payload: {
+      reply_to: JSON.parse(request).message_id,
+      error_code: "DATA_ERROR",
+    },
+  });
 });

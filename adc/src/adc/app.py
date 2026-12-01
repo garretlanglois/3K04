@@ -53,7 +53,8 @@ def create_cabinets(logger, fault_store, inventory_store, authorization_service)
         hardware.add_drawer(Drawer())
         cabinet = CabinetStateMachine(hardware, logger,
                                       cabinet_id=cabinet_id, store=fault_store)
-        cabinet.dispensing = Dispensing(medications, inventory_store, cabinet, authorization_service)
+        cabinet.dispensing = Dispensing(medications, inventory_store, cabinet,
+                                        authorization_service.for_cabinet(inventory_store, cabinet_id))
         if cabinet.state is State.SELF_TEST:
             cabinet.run_self_test()
         cabinets.append(cabinet)

@@ -61,6 +61,16 @@ For example, both systems recognize medication `DEMO-ACET` and staff member
 `TEST-NURSE-001`. The HMS rejects unknown references with `DATA_ERROR`, and the ADC retains
 the records for retry. Cabinets without a key run locally.
 
+Each cabinet saves outgoing records and its active delivery in SQLite before
+sending. After an outage or restart it resends the same message and batch IDs.
+The HMS stores each record once. If a batch is rejected, the cabinet retries
+its members individually so unrelated records can still arrive.
+
+On connection, each cabinet requests the latest authorized-user and medication
+lists using its saved versions. It acknowledges a new version after the full
+list commits. Badge permissions, medication choices, and dispense limits then
+apply locally, including while offline. Updates preserve on-hand quantities.
+
 If you start the two applications in separate terminals, set
 `HMS_SIMULATOR_CATALOG_DIR` to the absolute path of `adc/src/adc` before
 starting the HMS to enable the same import.

@@ -181,11 +181,26 @@ export const ConfigRequestMessage = z.strictObject({
 });
 
 // An ADC confirming it received one of the HMS's messages.
-export const AdcAckMessage = z.object({
+export const AdcAckMessage = z.strictObject({
   ...header,
   message_type: z.literal("ACK"),
-  payload: z.object({ reply_to: id }),
+  payload: z.strictObject({ reply_to: id }),
 });
+
+export const ControlMessage = z.discriminatedUnion("message_type", [
+  ConfigRequestMessage,
+  AdcAckMessage,
+  z.strictObject({
+    ...header,
+    message_type: z.literal("NACK"),
+    payload: z.strictObject({
+      reply_to: id,
+      error_code: z.enum(ErrorCode),
+      error: z.string().trim().min(1),
+    }),
+  }),
+]);
+export type ControlMessage = z.infer<typeof ControlMessage>;
 
 // Field names that suggest patient information (HMS-NFR-009).
 const PATIENT_FIELD = /patient|health_?card|mrn|date_?of_?birth|^dob$/i;

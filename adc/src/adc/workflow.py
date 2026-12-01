@@ -180,9 +180,10 @@ class DispenseWorkflow:
         request = self.request
         open_requests = self._durable(self.service.open_requests)
         return {
-            'cabinet_id': self.cabinet_id, 'medication_id': inventory.medication_id,
-            'medication': inventory.medication_name,
-            'stock': inventory.quantity, 'limit': inventory.max_dispense,
+            'cabinet_id': self.cabinet_id, 'medication_id': inventory.medication_id if inventory else None,
+            'medication': inventory.medication_name if inventory else None,
+            'stock': inventory.quantity if inventory else None, 'limit': inventory.max_dispense if inventory else None,
+            'par_min': inventory.par_min if inventory else None,
             'mode': self.cabinet.state.name, 'user_id': self.user_id,
             'drawer': self.cabinet.drawer_status(),
             'request': RequestSummary(request['status'], request['requested_quantity']) if request else None,

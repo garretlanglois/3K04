@@ -2,7 +2,7 @@
 
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from adc.hms_link import CabinetLink
 from adc.states import State
@@ -13,11 +13,12 @@ ZMQ = SimpleNamespace(POLLIN=1, POLLOUT=2, DONTWAIT=1, Again=BlockingIOError)
 
 class HmsMonitoringTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch('adc.hms_link.CONFIG_TYPES', ()))
         self.cabinet = SimpleNamespace(cabinet_id='CAB2', state=State.NORMAL)
         self.socket = Mock()
         self.link = CabinetLink(self.cabinet, 'cabinet-key', self.socket, {})
         self.outbox = Mock()
-        self.outbox.pending.return_value = []
+        self.outbox.next_delivery.return_value = None
         self.request = dict(message_type='STATUS_REQUEST', protocol_version=2, message_id='request-1',
                             occurred_at=1, cabinet_id='CAB2', credential='hms-key', payload={})
 

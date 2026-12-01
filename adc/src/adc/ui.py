@@ -2,6 +2,7 @@
 
 import sqlite3
 import tkinter as tk
+from collections import Counter
 from tkinter import messagebox, ttk
 
 from .workflow import DispenseWorkflow
@@ -149,9 +150,12 @@ class DispensingWindow:
 
     def _sync_selection(self):
         self.cabinet.set(self.workflow.cabinet_id)
-        self.choices = {name: key for key, name in self.workflow.medication_options()}
+        options = self.workflow.medication_options()
+        counts = Counter(name for _, name in options)
+        self.choices = {name if counts[name] == 1 else f'{name} ({key})': key for key, name in options}
         self.selector.configure(values=list(self.choices))
-        self.medication.set(self.workflow.service.inventory.medication_name)
+        selected = self.workflow.service.inventory.medication_id
+        self.medication.set(next((name for name, key in self.choices.items() if key == selected), ''))
 
     def _select_cabinet(self, event=None):
         self._action(lambda: self.workflow.select(self.cabinet.get()),
@@ -214,12 +218,17 @@ class DispensingWindow:
         active = request is not None and request.status == 'ACTIVE'
         signed_in = data['user_id'] is not None
         normal = data['mode'] == 'NORMAL'
-        can_request = signed_in and normal and not active
-        can_handle = signed_in and normal and active
+        can_request = signed_in and normal and not active and data['medication_id'] is not None
+        can_handle = (signed_in and normal and active and data['medication_id'] in self.choices.values()
+                      and request.requested_quantity <= data['limit'])
         opened, locked = data['drawer']['open'], data['drawer']['locked']
         actor = data['user_id'] or 'Signed out'
         self.status.set(f"{data['cabinet_id']}  |  {data['mode']}  |  {actor}")
-        self.stock.set(f"{data['medication']}  |  Recorded stock: {data['stock']} units  |  Request limit: {data['limit']} units")
+        stock = (f"{data['medication']}  |  Recorded stock: {data['stock']} units  |  Request limit: {data['limit']} units"
+                 if data['medication_id'] else 'No medications configured for this cabinet')
+        if data['par_min'] is not None and data['stock'] <= data['par_min']:
+            stock += f"  |  Low stock (minimum {data['par_min']})"
+        self.stock.set(stock)
         position = 'UNKNOWN' if opened is None else ('OPEN' if opened else 'CLOSED')
         lock = 'UNKNOWN' if locked is None else ('LOCKED' if locked else 'UNLOCKED')
         progress = f"{request.status} — requested {request.requested_quantity} units" if request else 'No current request'
