@@ -39,6 +39,7 @@ class InventoryRecord:
     cabinet_id: str
     quantity: int
     max_dispense: int
+    par_min: int | None = None
 
     def validate(self) -> None:
         for value in (self.medication_id, self.medication_name, self.cabinet_id):
@@ -47,6 +48,8 @@ class InventoryRecord:
         if type(self.quantity) is not int or self.quantity < 0:
             raise ValueError('Stock must be a nonnegative whole number')
         positive_quantity(self.max_dispense)
+        if self.par_min is not None and (type(self.par_min) is not int or self.par_min < 0):
+            raise ValueError('Minimum stock must be a nonnegative whole number')
 
     def __post_init__(self):
         self.validate()

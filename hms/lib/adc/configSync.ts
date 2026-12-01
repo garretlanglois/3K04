@@ -13,9 +13,7 @@
 import type { SessionUser } from "../accounts/auth";
 import { requirePermission } from "../accounts/permissions";
 import {
-  acknowledgeOutbound,
   CONFIG_TYPES,
-  findCabinet,
   insertConfigVersion,
   logAction,
   queueConfigUpdates,
@@ -24,12 +22,7 @@ import {
   setCabinetConfigVersion,
   withTransaction,
 } from "../db";
-import {
-  AdcAckMessage,
-  ConfigRequestMessage,
-  ErrorCode,
-  nowSeconds,
-} from "./adcProtocol";
+import { type ControlMessage, nowSeconds } from "./adcProtocol";
 
 export { queueConfigUpdates };
 
@@ -45,9 +38,9 @@ export async function publishConfigs(
     { type: "CONFIGURATION" },
     now,
   );
-  const payloads = await selectConfigPayloads();
-  const latest = await selectLatestConfigs();
   await withTransaction(async (db) => {
+    const payloads = await selectConfigPayloads();
+    const latest = await selectLatestConfigs();
     for (const type of CONFIG_TYPES) {
       const current = latest.find((v) => v.config_type === type);
       const payload_json = JSON.stringify(payloads[type]);
@@ -72,48 +65,15 @@ export async function publishConfigs(
   });
 }
 
-// An ADC's ACK of an HMS message: for a CONFIG_UPDATE, it now holds that
-// version.
-export async function confirmDelivery(
-  cabinetId: string,
-  raw: string,
-  now: number = nowSeconds(),
-): Promise<void> {
-  const ack = AdcAckMessage.safeParse(JSON.parse(raw));
-  if (ack.success) {
-    await acknowledgeOutbound(cabinetId, ack.data.payload.reply_to, now);
-  }
-}
-
-// Answers a CONFIG_REQUEST (HMS-FR-015): an ACK if the ADC's version is
-// current, a NACK if the request is invalid, or null when a newer version
-// has been queued for it (the caller sends it straight away).
+// A current ADC gets an ACK. An older one is queued the latest snapshot.
 export async function answerConfigRequest(
   cabinetId: string,
-  raw: string,
+  {
+    message_id,
+    payload,
+  }: Extract<ControlMessage, { message_type: "CONFIG_REQUEST" }>,
   now: number = nowSeconds(),
 ): Promise<{ type: "ACK" | "NACK"; payload: object } | null> {
-  const parsed = ConfigRequestMessage.safeParse(JSON.parse(raw));
-  if (!parsed.success) {
-    return {
-      type: "NACK",
-      payload: {
-        error_code: ErrorCode.MALFORMED,
-        error: "Invalid CONFIG_REQUEST.",
-      },
-    };
-  }
-  const { message_id, payload } = parsed.data;
-  if (!(await findCabinet(cabinetId))?.is_active) {
-    return {
-      type: "NACK",
-      payload: {
-        reply_to: message_id,
-        error_code: ErrorCode.DATA_ERROR,
-        error: `Cabinet ${cabinetId} is not registered.`,
-      },
-    };
-  }
   await setCabinetConfigVersion(
     cabinetId,
     payload.config_type,
@@ -123,7 +83,19 @@ export async function answerConfigRequest(
   const latest = (await selectLatestConfigs()).find(
     (v) => v.config_type === payload.config_type,
   );
-  if (!latest || payload.version >= latest.version) {
+  const version = latest?.version ?? 0;
+  if (payload.version > version) {
+    return {
+      type: "NACK",
+      payload: {
+        reply_to: message_id,
+        error_code: "DATA_ERROR",
+        error:
+          "The reported configuration version is newer than the HMS version.",
+      },
+    };
+  }
+  if (payload.version === version) {
     return { type: "ACK", payload: { reply_to: message_id } };
   }
   await queueConfigUpdates(now);

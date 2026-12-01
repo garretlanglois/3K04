@@ -49,7 +49,9 @@ A message with a missing or malformed header is answered with `NACK` and
 Messages must not contain patient information (HMS-NFR-009). An ADC keeps
 each message until it gets an `ACK` and resends it after 10 s (T_ACK); the
 HMS stores a resent message once and acknowledges it again (INT-FR-002,
-INT-FR-003).
+INT-FR-003). A batch reply must name both the original message ID and its
+`batch_id`. After a restart the ADC resends the saved envelope. A rejected
+batch is retried as individual records with their original IDs.
 
 ## HMS → ADC
 
@@ -63,13 +65,19 @@ INT-FR-003).
 An ADC ignores (and answers `NACK` + `WRONG_CABINET` to) a message whose
 `cabinet_id` isn't its own.
 
+Each cabinet requests both configuration types when it connects. A version of
+zero means it has no HMS snapshot for that type. The ADC commits a newer full
+snapshot and its version together before sending `ACK`. Replaying the current
+snapshot returns another `ACK`. Invalid snapshots, older versions, and changes
+to an already-applied version receive `NACK`.
+
 ## Error codes
 
-| Code            | Meaning                                                                                                                                                                                                            |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `MALFORMED`     | Not JSON, missing or bad header fields, unknown type, or an unsupported protocol version.                                                                                                                          |
-| `WRONG_CABINET` | The message names a different cabinet than the one that sent it.                                                                                                                                                   |
-| `DATA_ERROR`    | Unregistered cabinet, wrong or missing credentials, a time more than 60 s ahead, an unknown medication/user/order ID, patient information, or a repeated batch. Logged as `DATA_ERROR` and shown on the dashboard. |
+| Code            | Meaning                                                                                                                                                                                                                                    |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `MALFORMED`     | Not JSON, missing or bad header fields, unknown type, or an unsupported protocol version.                                                                                                                                                  |
+| `WRONG_CABINET` | The message names a different cabinet than the one that sent it.                                                                                                                                                                           |
+| `DATA_ERROR`    | Unregistered cabinet, wrong or missing credentials, a time more than 60 s ahead, an unknown medication/user/order ID, patient information, or a batch ID reused by a different message. Logged as `DATA_ERROR` and shown on the dashboard. |
 
 ## Versions (INT-NFR-004)
 

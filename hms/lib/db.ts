@@ -1708,6 +1708,23 @@ export async function markOutboundSent(
   );
 }
 
+// A rejected configuration stays eligible for retry or replacement by a new version.
+export async function markOutboundRejected(
+  cabinetId: string,
+  messageId: string,
+  errorCode: string,
+): Promise<void> {
+  await (
+    await getDb()
+  ).run(
+    `UPDATE outbound_messages SET last_error = ?
+     WHERE message_id = ? AND cabinet_id = ? AND status = 'SENT'`,
+    errorCode,
+    messageId,
+    cabinetId,
+  );
+}
+
 // Records an ADC's ACK of one of the HMS's messages. For a CONFIG_UPDATE,
 // the ADC now holds that version (HMS-FR-014).
 export async function acknowledgeOutbound(
@@ -1717,8 +1734,8 @@ export async function acknowledgeOutbound(
 ): Promise<void> {
   await withTransaction(async (db) => {
     const { changes } = await db.run(
-      `UPDATE outbound_messages SET status = 'ACKNOWLEDGED', acknowledged_at = ?
-       WHERE message_id = ? AND cabinet_id = ? AND status IN ('PENDING', 'SENT')`,
+      `UPDATE outbound_messages SET status = 'ACKNOWLEDGED', acknowledged_at = ?, last_error = NULL
+       WHERE message_id = ? AND cabinet_id = ? AND status = 'SENT'`,
       now,
       messageId,
       cabinetId,

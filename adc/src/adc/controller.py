@@ -225,6 +225,8 @@ class CabinetStateMachine:
         self.check_hardware()
         if not self.dispensing_allowed or self._dispense_status != 'ACTIVE':
             raise TransitionRejected('An active request in Normal mode is required')
+        if self.dispensing and self.dispensing.active_transaction_id:
+            self.dispensing.validate_active_access()
         self.drawer_status()  # Validate the single-drawer simulator configuration.
         self._hardware.drawers[0].open()
 
@@ -591,8 +593,9 @@ class Dispensing:
         self.last_transaction_id: str | None = None
         self._active_id: str | None = None
         self.inventory_uncertain = False
-        for record in records:
-            self._store.register(record)
+        if self._store.config_items(self._cabinet_id, 'MEDICATIONS') is None:
+            for record in records:
+                self._store.register(record)
         self.refresh()
         # Reopening the app never repeats an unlock command.
         for request in self.open_requests():
@@ -603,23 +606,25 @@ class Dispensing:
             self.cabinet.report_fault(FaultType.INVENTORY_FAULT, 'Interrupted transaction needs stock reconciliation')
 
     def medication_options(self) -> tuple[tuple[str, str], ...]:
-        """Return the medication IDs and labels stocked by this cabinet."""
+        """Read the latest complete formulary, falling back to the initial cabinet catalog."""
+        meds = self._store.config_items(self._cabinet_id, 'MEDICATIONS')
+        if meds is not None:
+            return tuple((med['medication_id'], med['name']) for med in meds)
         return tuple((key, record.medication_name) for key, record in self._inventories.items())
 
     def inventory_snapshot(self) -> tuple[InventoryRecord, ...]:
         """Read every medication's current stock without changing selection."""
-        return tuple(self._store.get(self._cabinet_id, key) for key in self._inventories)
+        return tuple(self._store.get(self._cabinet_id, key) for key, _ in self.medication_options())
 
     @audited_action('SELECT_MEDICATION')
     def select_medication(self, medication_id: str) -> None:
         """Change the selected stock record only when no access request is active."""
-        if medication_id not in self._inventories:
+        if medication_id not in dict(self.medication_options()):
             raise ValueError('Unknown medication for this ADC')
         if self._active_id is not None or any(r['status'] == 'ACTIVE' for r in self.open_requests()):
             raise TransitionRejected('Finish or cancel the active request before selecting another medication')
-        self._store.get(self._cabinet_id, medication_id)  # Validate before changing selection.
+        self._store.get(self._cabinet_id, medication_id)
         self._medication_id = medication_id
-        self.inventory = self._inventories[medication_id]
         self.refresh()
 
     @property
@@ -631,6 +636,11 @@ class Dispensing:
         if request and request['cabinet_id'] == self._cabinet_id:
             return request
         return None
+
+    def validate_active_access(self):
+        request = self.request(self._active_id)
+        self._store.allowed_stock(self._cabinet_id, request['medication_id'], request['user_id'],
+                                  request['operation'], request['requested_quantity'])
 
     def open_requests(self) -> tuple[dict, ...]:
         return self._store.open_requests(self._cabinet_id)
@@ -765,7 +775,9 @@ class Dispensing:
         if not self.authorization.check_operation(user_id, 'RESTOCK'):
             raise PermissionError('Stock-management permission required')
         request = self._store.request(transaction_id)
-        if not request or request['cabinet_id'] != self._cabinet_id or request['medication_id'] != self._medication_id:
+        if (not request or request['cabinet_id'] != self._cabinet_id
+                or (request['medication_id'] != self._medication_id
+                    and request['medication_id'] in dict(self.medication_options()))):
             raise ValueError('Transaction belongs to another ADC/medication')
         self.cabinet.secure_for_reconciliation()
         try:
@@ -796,16 +808,23 @@ class Dispensing:
             self.cabinet.report_fault(FaultType.STORAGE_FAULT, 'Recovery storage validation failed')
             raise
 
-    def refresh(self) -> InventoryRecord:
+    def refresh(self) -> InventoryRecord | None:
         """Refresh the same subclass instance from SQLite, preserving its type."""
+        options = dict(self.medication_options())
+        requests = self.open_requests()
+        self.inventory_uncertain = any(request['access_possible'] for request in requests)
+        if self._medication_id not in options:
+            self._medication_id = requests[0]['medication_id'] if requests else next(iter(options), None)
+            if self._medication_id is None:
+                return None
         saved = self._store.get(self._cabinet_id, self._medication_id)
+        self.inventory = self._inventories.get(self._medication_id, saved)
         self.inventory.medication_id = saved.medication_id
         self.inventory.cabinet_id = saved.cabinet_id
         self.inventory.medication_name = saved.medication_name
         self.inventory.quantity = saved.quantity
         self.inventory.max_dispense = saved.max_dispense
-        self.inventory_uncertain = any(request['access_possible'] for request in
-                                       self.open_requests())
+        self.inventory.par_min = saved.par_min
         return self.inventory
 
     @audited_action('CONFIRMATION')

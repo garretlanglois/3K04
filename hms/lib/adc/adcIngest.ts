@@ -11,6 +11,7 @@ import { Database } from "sqlite";
 import { z } from "zod";
 import {
   AdcMessage,
+  ControlMessage,
   ErrorCode,
   EventRecord,
   MAX_CLOCK_AHEAD_SECONDS,
@@ -55,7 +56,7 @@ export type IngestResult =
       error: string;
     }
   // A recognized type the HMS doesn't store, such as an ACK from the ADC.
-  | { kind: "ignored"; messageType: string };
+  | { kind: "ignored"; message: ControlMessage };
 
 class Rejection extends Error {
   constructor(
@@ -85,20 +86,18 @@ export async function ingestAdcMessage(
 
   const messageType = readString(json, "message_type");
   const messageId = readString(json, "message_id");
-  if (messageType && UNSTORED_MESSAGE_TYPES.includes(messageType)) {
-    // Not stored, but still only accepted from a registered sender.
-    const cabinet = await findActiveCabinet(await getDb(), cabinetId);
-    const error = credentialError(cabinetId, cabinet, json);
-    if (error) {
-      return reject(cabinetId, messageId, receivedAt, {
-        code: ErrorCode.DATA_ERROR,
-        error,
-      });
-    }
-    return { kind: "ignored", messageType };
-  }
-
   try {
+    if (messageType && UNSTORED_MESSAGE_TYPES.includes(messageType)) {
+      const parsed = ControlMessage.safeParse(json);
+      if (!parsed.success) {
+        throw new Rejection(ErrorCode.MALFORMED, z.prettifyError(parsed.error));
+      }
+      validateHeader(cabinetId, parsed.data, receivedAt);
+      const cabinet = await findActiveCabinet(await getDb(), cabinetId);
+      const error = credentialError(cabinetId, cabinet, parsed.data);
+      if (error) throw new Rejection(ErrorCode.DATA_ERROR, error);
+      return { kind: "ignored", message: parsed.data };
+    }
     const message = validate(cabinetId, json, receivedAt);
     const { stored, reconnected } = await withTransaction((db) =>
       storeMessage(db, cabinetId, message, receivedAt),
@@ -125,26 +124,8 @@ function validate(
   }
   const message = parsed.data;
 
-  const all = allMessages(message);
-  for (const item of all) {
-    if (!SUPPORTED_PROTOCOL_VERSIONS.includes(item.protocol_version)) {
-      throw new Rejection(
-        ErrorCode.MALFORMED,
-        `Protocol version ${item.protocol_version} is not supported.`,
-      );
-    }
-    if (item.protocol_version >= 2 && item.cabinet_id === undefined) {
-      throw new Rejection(
-        ErrorCode.MALFORMED,
-        `Protocol version 2 messages must name their cabinet (${item.message_id}).`,
-      );
-    }
-    if (item.cabinet_id !== undefined && item.cabinet_id !== cabinetId) {
-      throw new Rejection(
-        ErrorCode.WRONG_CABINET,
-        `Message ${item.message_id} names cabinet ${item.cabinet_id} but was sent by ${cabinetId}.`,
-      );
-    }
+  for (const item of allMessages(message)) {
+    validateHeader(cabinetId, item, receivedAt);
   }
 
   const patientField = findPatientField(message);
@@ -155,17 +136,46 @@ function validate(
     );
   }
 
-  const latest = receivedAt + MAX_CLOCK_AHEAD_SECONDS;
-  for (const time of allTimestamps(message)) {
-    if (time > latest) {
-      throw new Rejection(
-        ErrorCode.DATA_ERROR,
-        `Its time is more than ${MAX_CLOCK_AHEAD_SECONDS} seconds ahead of the HMS clock.`,
-      );
-    }
+  for (const time of payloadTimestamps(message)) {
+    validateTime(time, receivedAt);
   }
 
   return message;
+}
+
+function validateHeader(
+  cabinetId: string,
+  item: AdcMessage | ControlMessage,
+  receivedAt: number,
+): void {
+  if (!SUPPORTED_PROTOCOL_VERSIONS.includes(item.protocol_version)) {
+    throw new Rejection(
+      ErrorCode.MALFORMED,
+      `Protocol version ${item.protocol_version} is not supported.`,
+    );
+  }
+  if (item.protocol_version >= 2 && item.cabinet_id === undefined) {
+    throw new Rejection(
+      ErrorCode.MALFORMED,
+      `Protocol version 2 messages must name their cabinet (${item.message_id}).`,
+    );
+  }
+  if (item.cabinet_id !== undefined && item.cabinet_id !== cabinetId) {
+    throw new Rejection(
+      ErrorCode.WRONG_CABINET,
+      `Message ${item.message_id} names cabinet ${item.cabinet_id} but was sent by ${cabinetId}.`,
+    );
+  }
+  validateTime(item.occurred_at, receivedAt);
+}
+
+function validateTime(timestamp: number, receivedAt: number): void {
+  if (timestamp > receivedAt + MAX_CLOCK_AHEAD_SECONDS) {
+    throw new Rejection(
+      ErrorCode.DATA_ERROR,
+      `Its time is more than ${MAX_CLOCK_AHEAD_SECONDS} seconds ahead of the HMS clock.`,
+    );
+  }
 }
 
 // Stores the message. stored is false if it was already stored.
@@ -469,9 +479,9 @@ function allMessages(message: AdcMessage): (AdcMessage | SingleMessage)[] {
     : [message];
 }
 
-function allTimestamps(message: AdcMessage): number[] {
+function payloadTimestamps(message: AdcMessage): number[] {
   return allMessages(message).flatMap((item) => {
-    const times = [item.occurred_at];
+    const times: number[] = [];
     if (item.message_type === "EVENT") {
       const records: EventRecord[] = item.payload.records;
       for (const record of records) {

@@ -9,6 +9,7 @@ from pathlib import Path
 from .models import Fault, InventoryRecord, InventoryTransaction, InventoryDataError, positive_quantity
 from .states import FaultType
 from .audit import event_payload
+from . import hms_config
 
 
 _HEALTH_TABLE_SQL = '''CREATE TABLE IF NOT EXISTS storage_health (
@@ -250,13 +251,26 @@ class InventoryStore:
             ''')
             with self._db:
                 self._db.execute(_HEALTH_TABLE_SQL)
+                hms_config.create_config_table(self._db)
+                if 'par_min' not in {row[1] for row in self._db.execute('PRAGMA table_info(inventory)')}:
+                    self._db.execute('ALTER TABLE inventory ADD COLUMN par_min INTEGER CHECK(par_min >= 0)')
         except Exception:
             self._db.close()
             raise
 
     def check_health(self) -> str:
         return _check_storage_health(self._db, ('inventory', 'inventory_transactions',
-                                                'access_requests', 'operation_events'))
+                                                'access_requests', 'operation_events', 'hms_config'))
+
+    def config_items(self, cabinet, kind):
+        return hms_config.config_items(self._db, cabinet, kind)
+
+    def allowed_stock(self, cabinet, medication, user, operation, quantity):
+        hms_config.check_configured_access(self._db, cabinet, medication, user, operation)
+        stock = self.get(cabinet, medication)
+        if operation == 'DISPENSE' and quantity > stock.max_dispense:
+            raise ValueError('Quantity exceeds the configured dispense limit')
+        return stock
 
     def register(self, template: InventoryRecord) -> InventoryRecord:
         """Seed a new medication only. Never reset saved stock at startup."""
@@ -272,10 +286,10 @@ class InventoryStore:
             if missing and history:
                 raise InventoryDataError('Inventory is missing for a medication with saved transaction history')
             self._db.execute('''INSERT INTO inventory
-                (cabinet_id, medication_id, medication_name, quantity, max_dispense)
-                VALUES (?, ?, ?, ?, ?) ON CONFLICT(cabinet_id, medication_id) DO NOTHING''',
+                (cabinet_id, medication_id, medication_name, quantity, max_dispense, par_min)
+                VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(cabinet_id, medication_id) DO NOTHING''',
                 (template.cabinet_id, template.medication_id, template.medication_name,
-                 template.quantity, template.max_dispense))
+                 template.quantity, template.max_dispense, template.par_min))
         return self.get(template.cabinet_id, template.medication_id)
 
     def get(self, cabinet_id: str, medication_id: str) -> InventoryRecord:
@@ -285,7 +299,7 @@ class InventoryStore:
             raise InventoryDataError('Medication is not configured for this ADC')
         try:
             return InventoryRecord(row['medication_id'], row['medication_name'],
-                                   row['cabinet_id'], row['quantity'], row['max_dispense'])
+                                   row['cabinet_id'], row['quantity'], row['max_dispense'], row['par_min'])
         except (ValueError, TypeError) as exc:
             raise InventoryDataError('Stored inventory/configuration is invalid') from exc
 
@@ -323,7 +337,7 @@ class InventoryStore:
                 ):
                     raise ValueError('Transaction ID was already used for a different request')
                 return saved
-            inventory = self.get(cabinet_id, medication_id)
+            inventory = self.allowed_stock(cabinet_id, medication_id, user_id, operation, quantity)
             access = self.request(transaction_id)
             if access is not None:
                 if (access['status'] != 'ACTIVE' or quantity != access['requested_quantity']
@@ -333,8 +347,6 @@ class InventoryStore:
                 if inventory.quantity != access['prior_quantity']:
                     raise InventoryDataError('Stock changed during an active transaction; reconciliation required')
             if operation == 'DISPENSE':
-                if quantity > inventory.max_dispense:
-                    raise ValueError('Quantity exceeds the configured dispense limit')
                 if quantity > inventory.quantity:
                     raise ValueError('Insufficient stock')
                 remaining = inventory.quantity - quantity
@@ -406,9 +418,9 @@ class InventoryStore:
                 return old, False
             if self.open_requests(cabinet_id):
                 raise ValueError('An active/unresolved transaction already exists for this ADC')
-            inventory = self.get(cabinet_id, medication_id)
-            if operation == 'DISPENSE' and (quantity > inventory.quantity or quantity > inventory.max_dispense):
-                raise ValueError('Insufficient stock or dispense limit exceeded')
+            inventory = self.allowed_stock(cabinet_id, medication_id, user_id, operation, quantity)
+            if operation == 'DISPENSE' and quantity > inventory.quantity:
+                raise ValueError('Insufficient stock')
             if operation == 'RESTOCK' and inventory.quantity + quantity > 9223372036854775807:
                 raise ValueError('Stock exceeds supported range')
             self._db.execute('''INSERT INTO access_requests
