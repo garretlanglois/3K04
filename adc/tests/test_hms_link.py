@@ -1,17 +1,19 @@
 """Exercise the wire protocol against the actual cabinet configuration and outbox stores."""
 
 from contextlib import closing
+from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+import time
 import unittest
 from unittest.mock import Mock
 
 from adc.hms_config import apply_config, config_items, config_version
 from adc.hms_link import CabinetLink
 from adc.hms_outbox import HmsOutbox
-from adc.models import InventoryRecord
-from adc.states import State
+from adc.models import Fault, InventoryRecord
+from adc.states import FaultType, State
 from adc.storage import FaultStore, InventoryStore
 
 
@@ -33,7 +35,7 @@ class CabinetProtocolTests(unittest.TestCase):
     def setUp(self):
         directory = Path(self.enterContext(TemporaryDirectory()))
         paths = directory / 'faults.db', directory / 'stock.db'
-        self.enterContext(closing(FaultStore(paths[0])))
+        self.faults = self.enterContext(closing(FaultStore(paths[0])))
         self.stock = self.enterContext(closing(InventoryStore(paths[1])))
         self.box = self.enterContext(closing(HmsOutbox(*paths)))
         self.socket = Mock()
@@ -113,3 +115,48 @@ class CabinetProtocolTests(unittest.TestCase):
         self.assertEqual(resent, batch)
         self.poll(11, incoming('ACK', receipt))
         self.assertIsNone(self.box.next_delivery('CAB1'))
+
+    def test_alarm_transmission_initiated_within_two_seconds(self):
+        start_time = time.monotonic()
+        fault = Fault(
+            FaultType.DRAWER_OPEN_TIMEOUT,
+            "CAB1",
+            datetime.now(timezone.utc)
+        )
+
+        self.faults.save(fault)
+
+        def contains_alarm(value):
+            if isinstance(value, dict):
+                if value.get("message_type") == "ALARM":
+                    return True
+                return any(contains_alarm(item) for item in value.values())
+
+            if isinstance(value, (list, tuple)):
+                return any(contains_alarm(item) for item in value)
+            return False
+
+        alarm_sent = False
+        deadline = start_time + 2.0
+
+        while time.monotonic() < deadline:
+            sent = self.poll(time.monotonic())
+
+            if any(contains_alarm(message) for message in sent):
+                alarm_sent = True
+                break
+
+            time.sleep(0.01)
+
+        elapsed = time.monotonic() - start_time
+
+        self.assertTrue(
+            alarm_sent,
+            "The alarm wasnt transmitted within 2 seconds"
+        )
+
+        self.assertLess(
+            elapsed,
+            2.0,
+            f"Alarm transmission took {elapsed:.3f} seconds"
+        )
