@@ -253,7 +253,7 @@ class ADCTests(unittest.TestCase):
         self.assertIs(self.flow.cabinet.state, State.FAULT)
 
     def test_invalid_badges_and_quantities_do_not_grant_access(self):
-        for badge in ('UNKNOWN', TECHNICIAN, 'TEST-NURSE-003'):
+        for badge in ('UNKNOWN', 'TEST-TECHNICIAN-002', 'TEST-NURSE-003'):
             with self.subTest(badge=badge), self.assertRaises(PermissionError):
                 self.flow.login(badge)
         self.assertIsNone(self.flow.user_id)

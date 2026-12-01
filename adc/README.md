@@ -6,6 +6,44 @@ From the repository root, run this with Python 3.11 or later and Tkinter.
 python adc/run_demo.py
 ```
 
+## Operational roles
+
+Sign-in resolves the badge using the selected ADC's latest cached HMS user
+configuration. Each role opens its permitted views. The same permissions are
+checked again by workflow and controller operations.
+
+| Role | Views and actions |
+| --- | --- |
+| Nurse / Charge nurse | Dispense medication, confirm removal and cancel their request |
+| Pharmacist | Dispense or restock medication, view inventory and reconcile unresolved stock |
+| Pharmacy technician | Restock medication, view inventory and reconcile unresolved stock |
+| Maintenance technician | View diagnostics, enter maintenance and complete recovery with a self-test |
+
+With no HMS user snapshot, the existing example badges are `TEST-NURSE-001`,
+`TEST-PHARMACIST-001` and `TEST-TECHNICIAN-001` (maintenance). For pharmacy
+technicians, use a badge assigned to an active `PHARMACY_TECHNICIAN` account
+through the HMS's existing account/configuration workflow. Once an HMS snapshot
+is applied, that snapshot determines which badges work at that ADC.
+
+Pharmacists choose `DISPENSE` or `RESTOCK` in the operation selector. Restocking
+uses the same request, open, close/lock and matching-count confirmation sequence.
+The dispense limit applies to removals. The **Inventory & reconciliation** tab
+shows recorded stock and allows an unresolved transaction for the selected
+medication to be reconciled using the actual total stock and a required reason.
+A maintenance technician then completes recovery before the ADC resumes Normal.
+
+The **Maintenance & diagnostics** view shows mode, drawer/lock feedback, active
+faults and unresolved transaction count. Maintenance entry requires confirmed
+closure and locking. Recovery uses the existing numbered audit and self-test.
+The shared close/lock and cancel controls remain accessible when permissions
+are revoked during a request. Sign out after cancelling to change operators.
+
+The window refreshes permissions from the applied HMS cache. A changed role
+updates its visible views, and a revoked badge loses protected controls. Changing
+ADC still signs out. IT Admin and Hospital Manager accounts have no ADC
+operational permissions. The existing HMS role codes, configuration format,
+message translation and delivery interfaces are used by these workflows.
+
 **Normal demo** — Select an ADC and medication → sign in as `TEST-NURSE-001` → request
 **2** → open the drawer → close and lock it → enter **2** under
 **Units actually removed** → confirm and show the receipt.

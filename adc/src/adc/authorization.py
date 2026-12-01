@@ -28,11 +28,20 @@ class authorization:
         items = self.store.config_items(self.cabinet_id, 'AUTHORIZED_USERS') if self.store else None
         return self.defaults if items is None else items
 
-    def resolve_badge(self, badge, operation):
-        if not badge:
+    def badge_user(self, badge):
+        """Resolve a unique operational account using this cabinet's current cache."""
+        if not isinstance(badge, str) or not badge:
             return None
-        return next((user['user_id'] for user in self._users() if user['badge_id'] == badge
-                     and operation in ROLE_OPERATIONS[user['role']]), None)
+        matches = [user for user in self._users() if user['badge_id'] == badge]
+        if len(matches) != 1 or not ROLE_OPERATIONS.get(matches[0]['role']):
+            return None
+        return matches[0]
+
+    def resolve_badge(self, badge, operation=None):
+        user = self.badge_user(badge)
+        if user and (operation is None or operation in ROLE_OPERATIONS[user['role']]):
+            return user['user_id']
+        return None
 
     def check_cabinet_access(self, user_id: str, role: str) -> bool:
         if not isinstance(role, str):
@@ -53,8 +62,8 @@ class authorization:
 class OperatorSession:
     """Track the signed-in operator and audit sign-in, denial and sign-out.
 
-    login() resolves the scanned badge to a staff ID and requires cached DISPENSE
-    permission. Identity is established only after its audit event commits.
+    login() resolves the scanned badge to an operational staff account.
+    Identity is established only after its audit event commits.
     require_user() rechecks the current cached permission before returning the ID
     for a controller request; the controller still owns mode/hardware/stock rules.
 
@@ -84,6 +93,16 @@ class OperatorSession:
     def user_id(self) -> str | None:
         return self._user_id
 
+    @property
+    def role(self) -> str | None:
+        user = self._authorization.badge_user(self._badge_id)
+        return user['role'] if user and user['user_id'] == self._user_id else None
+
+    @property
+    def permissions(self) -> frozenset[str]:
+        """Re-read the cache so role changes and revoked badges affect the GUI."""
+        return frozenset(ROLE_OPERATIONS.get(self.role, ()))
+
     def login(self, badge_id: str) -> str:
         """Return the permitted staff ID, or deny without establishing identity."""
         if self._user_id is not None:
@@ -96,14 +115,14 @@ class OperatorSession:
                                      outcome='REJECTED', reason='INVALID_BADGE_INPUT')
             raise ValueError('Demo badge ID must be a string')
         badge_id = badge_id.strip()
-        user_id = self._authorization.resolve_badge(badge_id, 'DISPENSE')
+        user_id = self._authorization.resolve_badge(badge_id)
         if user_id is None:
             self._audit.record_event('AUTHENTICATION', cabinet_id=self._cabinet_id,
                                      outcome='DENIED', user_id=None, attempted_id=badge_id,
-                                     operation='DISPENSE', reason='BADGE_NOT_PERMITTED')
-            raise PermissionError('Badge is not permitted to dispense')
+                                     operation='SIGN_IN', reason='BADGE_NOT_PERMITTED')
+            raise PermissionError('Badge is not permitted to operate this cabinet')
         self._audit.record_event('AUTHENTICATION', cabinet_id=self._cabinet_id,
-                                 outcome='SUCCESS', user_id=user_id, operation='DISPENSE')
+                                 outcome='SUCCESS', user_id=user_id, operation='SIGN_IN')
         self._user_id = user_id
         self._badge_id = badge_id
         return user_id

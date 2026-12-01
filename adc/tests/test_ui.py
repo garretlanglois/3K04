@@ -7,10 +7,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import tkinter as tk
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from adc.app import create_cabinets
 from adc.authorization import authorization
+from adc.hms_config import apply_config
 from adc.storage import FaultStore, InventoryStore
 from adc.ui import DispensingWindow
 from adc.workflow import DispenseWorkflow
@@ -86,3 +87,108 @@ class SelectorUITests(unittest.TestCase):
     def test_controls_fit_window(self):
         self.assertLessEqual(self.window.message_label.winfo_y() + self.window.message_label.winfo_height(),
                              self.root.winfo_height())
+
+    def apply_role(self, role, version=1):
+        apply_config(self.inventory._db, 'CAB1', {
+            'config_type': 'AUTHORIZED_USERS', 'version': version,
+            'items': [dict(user_id='STAFF', badge_id='BADGE', role=role)],
+        })
+
+    def test_each_role_gets_its_views_and_controls_fit(self):
+        expected = {
+            'NURSE': ['Dispense medication'],
+            'CHARGE_NURSE': ['Dispense medication'],
+            'PHARMACIST': ['Dispense / Restock', 'Inventory & reconciliation'],
+            'PHARMACY_TECHNICIAN': ['Restock medication', 'Inventory & reconciliation'],
+            'MAINTENANCE_TECHNICIAN': ['Maintenance & diagnostics'],
+        }
+        for version, (role, titles) in enumerate(expected.items(), 1):
+            with self.subTest(role=role):
+                self.apply_role(role, version)
+                self.window.badge.set('BADGE')
+                self.window.login_button.invoke()
+                self.assertEqual(self.flow.user_id, 'STAFF')
+                self.assertEqual([self.window.tabs.tab(tab, 'text') for tab in self.window.tabs.tabs()], titles)
+                self.assertEqual(str(self.window.begin_button['state']),
+                                 'disabled' if role == 'MAINTENANCE_TECHNICIAN' else 'normal')
+                for tab in self.window.tabs.tabs():
+                    self.window.tabs.select(tab)
+                    self.root.update_idletasks()
+                    self.test_controls_fit_window()
+                self.window.logout_button.invoke()
+                self.assertEqual(self.window.tabs.tabs(), ())
+
+    def test_pharmacy_technician_can_restock_above_dispense_limit(self):
+        self.apply_role('PHARMACY_TECHNICIAN')
+        self.window.badge.set('BADGE')
+        self.window.login_button.invoke()
+        self.window.quantity.set('12')
+        self.window.begin_button.invoke()
+        self.assertEqual(self.flow.request['operation'], 'RESTOCK')
+        self.assertEqual(str(self.window.operation_selector['state']), 'disabled')
+        self.window.open_button.invoke()
+        self.window.close_button.invoke()
+        self.window.actual.set('12')
+        self.window.confirm_button.invoke()
+        self.assertEqual(self.flow.snapshot()['stock'], 52)
+        self.assertIn('added', self.window.receipt.get())
+
+    def test_live_role_changes_replace_views_and_revoked_access_can_sign_out(self):
+        self.apply_role('NURSE')
+        self.window.badge.set('BADGE')
+        self.window.login_button.invoke()
+        self.apply_role('MAINTENANCE_TECHNICIAN', 2)
+        self.window._refresh()
+        self.assertEqual([self.window.tabs.tab(tab, 'text') for tab in self.window.tabs.tabs()],
+                         ['Maintenance & diagnostics'])
+        self.assertEqual(str(self.window.begin_button['state']), 'disabled')
+        self.window.maintenance_button.invoke()
+        self.assertEqual(self.flow.snapshot()['mode'], 'MAINTENANCE')
+        self.window.recover_button.invoke()
+        self.assertEqual(self.flow.snapshot()['mode'], 'NORMAL')
+        self.apply_role('IT_ADMIN', 3)
+        self.window._refresh()
+        self.assertEqual(self.window.tabs.tabs(), ())
+        self.assertEqual(str(self.window.maintenance_button['state']), 'disabled')
+        self.window.logout_button.invoke()
+        self.assertIsNone(self.flow.user_id)
+
+    def test_gui_can_reconcile_cancelled_access_then_complete_maintenance_recovery(self):
+        self.login()
+        self.window.begin_button.invoke()
+        self.window.open_button.invoke()
+        self.window.close_button.invoke()
+        with patch('adc.ui.messagebox.askyesno', return_value=True):
+            self.window.cancel_button.invoke()
+        self.window.logout_button.invoke()
+        self.window.badge.set('TEST-PHARMACIST-001')
+        self.window.login_button.invoke()
+        self.window.tabs.select(self.window.inventory_page)
+        self.assertTrue(self.window.reconciliation_id.get())
+        self.window.reconciliation_count.set('39')
+        self.window.reconciliation_reason.set('Count verified at cabinet')
+        self.window.reconcile_button.invoke()
+        self.assertEqual(self.flow.snapshot()['stock'], 39)
+        self.assertFalse(self.flow.snapshot()['unresolved'])
+        self.assertEqual(self.flow.snapshot()['mode'], 'FAULT')
+        self.window.logout_button.invoke()
+        self.window.badge.set('TEST-TECHNICIAN-001')
+        self.window.login_button.invoke()
+        self.window.recover_button.invoke()
+        self.assertEqual(self.flow.snapshot()['mode'], 'NORMAL')
+
+    def test_role_change_during_access_keeps_cancellation_available(self):
+        self.apply_role('NURSE')
+        self.window.badge.set('BADGE')
+        self.window.login_button.invoke()
+        self.window.begin_button.invoke()
+        self.apply_role('PHARMACY_TECHNICIAN', 2)
+        self.window._refresh()
+        self.assertEqual(str(self.window.open_button['state']), 'disabled')
+        self.assertEqual(str(self.window.cancel_button['state']), 'normal')
+        self.window.close_button.invoke()
+        with patch('adc.ui.messagebox.askyesno', return_value=True):
+            self.window.cancel_button.invoke()
+        self.assertEqual(self.window.operation.get(), 'RESTOCK')
+        self.assertEqual(str(self.window.operation_selector['state']), 'readonly')
+        self.assertEqual(str(self.window.logout_button['state']), 'normal')

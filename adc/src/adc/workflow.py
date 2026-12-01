@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from .authorization import OperatorSession
 from .controller import TransitionRejected
-from .states import FaultType
+from .states import Event, FaultType
 from .audit import audited_action
 
 
@@ -13,6 +13,7 @@ from .audit import audited_action
 class RequestSummary:
     status: str
     requested_quantity: int
+    operation: str = 'DISPENSE'
 
 
 class DispenseWorkflow:
@@ -102,8 +103,15 @@ class DispenseWorkflow:
         self.transaction_id = None
         self._durable(self.sign_in.logout)
 
-    def _actor(self):
-        return self._durable(self.sign_in.require_user, 'DISPENSE')
+    def _actor(self, operation='DISPENSE'):
+        return self._durable(self.sign_in.require_user, operation)
+
+    def _request_actor(self):
+        request = self.request
+        actor = self._actor(request['operation'] if request else 'DISPENSE')
+        if request and request['user_id'] != actor:
+            raise PermissionError('Only the transaction actor can handle this request')
+        return actor
 
     @staticmethod
     def _quantity(value):
@@ -116,18 +124,21 @@ class DispenseWorkflow:
         return value
 
     @audited_action('REQUEST')
-    def begin(self, quantity):
-        actor = self._actor()
+    def begin(self, quantity, operation='DISPENSE'):
+        if operation not in ('DISPENSE', 'RESTOCK'):
+            raise ValueError('Choose dispensing or restocking')
+        actor = self._actor(operation)
         if self.active:
             raise TransitionRejected('A request is already active')
         self.last_result = None
-        request = self._durable(self.service.begin, self._quantity(quantity), user_id=actor)
+        request = self._durable(self.service.begin, self._quantity(quantity), user_id=actor,
+                                operation=operation)
         self.transaction_id = request['transaction_id']
         return request
 
     @audited_action('DRAWER_OPEN')
     def open_drawer(self):
-        self._actor()
+        self._request_actor()
         if not self.active:
             raise TransitionRejected('Request access first')
         self.cabinet.open_simulated_drawer()
@@ -141,7 +152,7 @@ class DispenseWorkflow:
 
     @audited_action('CONFIRMATION')
     def confirm(self, quantity):
-        actor = self._actor()
+        actor = self._request_actor()
         if self.transaction_id is None:
             raise TransitionRejected('Request access first')
         self.last_result = self._durable(
@@ -153,6 +164,29 @@ class DispenseWorkflow:
         if self.active:
             self.last_result = None
             return self._durable(self.service.cancel, self.transaction_id, user_id=self.user_id)
+
+    @audited_action('RECONCILIATION')
+    def reconcile(self, transaction_id, count, reason):
+        actor = self._actor('RESTOCK')
+        if self.active:
+            raise TransitionRejected('Finish or cancel the active request before reconciling stock')
+        self._durable(self.service.reconcile, transaction_id, self._quantity(count),
+                      user_id=actor, reason=reason)
+        self.last_result = None
+
+    @audited_action('MAINTENANCE_ENTRY')
+    def enter_maintenance(self):
+        self._actor('MAINTENANCE')
+        if self.active:
+            raise TransitionRejected('Finish or cancel the active request before maintenance')
+        return self._durable(self.cabinet.handle, Event.REQUEST_MAINTENANCE,
+                             maintenance_authorized=True)
+
+    def recover(self):
+        actor = self._actor('MAINTENANCE')
+        if self.active:
+            raise TransitionRejected('Finish or cancel the active request before recovery')
+        return self._durable(self.cabinet.recover, actor)
 
     def poll(self):
         for cabinet in self.cabinets.values():
@@ -179,14 +213,19 @@ class DispenseWorkflow:
         inventory = self._durable(self.service.refresh)
         request = self.request
         open_requests = self._durable(self.service.open_requests)
+        permissions = self.sign_in.permissions
         return {
             'cabinet_id': self.cabinet_id, 'medication_id': inventory.medication_id if inventory else None,
             'medication': inventory.medication_name if inventory else None,
             'stock': inventory.quantity if inventory else None, 'limit': inventory.max_dispense if inventory else None,
             'par_min': inventory.par_min if inventory else None,
             'mode': self.cabinet.state.name, 'user_id': self.user_id,
+            'role': self.sign_in.role, 'permissions': permissions,
             'drawer': self.cabinet.drawer_status(),
-            'request': RequestSummary(request['status'], request['requested_quantity']) if request else None,
+            'request': RequestSummary(request['status'], request['requested_quantity'],
+                                      request['operation']) if request else None,
+            'inventory': self._durable(self.service.inventory_snapshot) if 'RESTOCK' in permissions else (),
+            'unresolved_requests': tuple(r for r in open_requests if r['status'] == 'UNRESOLVED'),
             'unresolved': any(r['status'] == 'UNRESOLVED' for r in open_requests),
             'faults': tuple(f.fault_type.name for f in self.cabinet.active_faults),
             'result': self.last_result,
