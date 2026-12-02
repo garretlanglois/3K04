@@ -1,0 +1,179 @@
+{
+  "executed_at_utc": "2026-12-02T16:45:59.259070+00:00",
+  "python": "3.14.7 (tags/v3.14.7:823f032, Aug  5 2026, 10:51:32) [MSC v.1944 64 bit (AMD64)]",
+  "commit": "2eb599377f3f2e5ee29760ede88c7470d1013b3f",
+  "command": "python adc/tests/test_d3_plan.py",
+  "tests_run": 16,
+  "failures": 0,
+  "errors": 0,
+  "coverage": "Branch coverage is the target; no instrumented percentage was measured.",
+  "component_mapping": {
+    "T-ADC-07": [
+      "test_adc.ADCTests.test_dispense_updates_only_selected_cabinet_once_and_survives_restart"
+    ],
+    "T-ADC-08": [
+      "test_adc.ADCTests.test_access_is_saved_before_unlock",
+      "test_adc.ADCTests.test_storage_failure_rolls_back_intent_and_prevents_unlock"
+    ],
+    "T-ADC-09": [
+      "test_adc.ADCTests.test_release_and_confirmation_require_the_current_access_sequence",
+      "test_adc.ADCTests.test_wrong_count_requires_reconciliation_and_maintenance"
+    ],
+    "T-ADC-10": [
+      "test_adc.ADCTests.test_restart_after_access_does_not_replay_or_complete_request"
+    ],
+    "T-ADC-11": [
+      "test_hms_config.ConfigurationTests.test_badge_identity_and_session_revocation_are_scoped_and_survive_restart",
+      "__main__.PlanComponentTests.test_T_ADC_11_revoked_operator_cannot_confirm"
+    ],
+    "T-ADC-12": [
+      "test_adc.ADCTests.test_fault_delivery_retries_until_matching_ack",
+      "test_hms_outbox.OutboxTests.test_lost_batch_ack_replays_original_envelope_after_restart"
+    ]
+  },
+  "results": [
+    {
+      "test": "__main__.PlanUnitTests.test_T_ADC_01_cached_permissions",
+      "outcome": "PASS",
+      "observed": {
+        "decisions": {
+          "N1/DISPENSE": true,
+          "N1/RESTOCK": false,
+          "P1/RESTOCK": true,
+          "T1/DISPENSE": false,
+          "T1/MAINTENANCE": true,
+          "UNKNOWN/DISPENSE": false
+        },
+        "after_revocation": false
+      }
+    },
+    {
+      "test": "__main__.PlanUnitTests.test_T_ADC_02_quantity_and_stock_boundaries",
+      "outcome": "PASS",
+      "observed": {
+        "rejected_quantities": [
+          0,
+          -1,
+          1.5,
+          6
+        ],
+        "insufficient_stock_rejected": true,
+        "accepted": [
+          {
+            "stock": 40,
+            "quantity": 5,
+            "status": "ACTIVE"
+          },
+          {
+            "stock": 1,
+            "quantity": 1,
+            "status": "ACTIVE"
+          }
+        ],
+        "stock_unchanged_before_confirmation": true
+      }
+    },
+    {
+      "test": "__main__.PlanUnitTests.test_T_ADC_03_atomic_stock_and_idempotent_retry",
+      "outcome": "PASS",
+      "observed": {
+        "before": 40,
+        "after": 38,
+        "transaction_records": 1,
+        "request_status": "COMPLETED",
+        "identical_retry_same_result": true,
+        "conflicting_retry_rejected": true
+      }
+    },
+    {
+      "test": "__main__.PlanUnitTests.test_T_ADC_04_lock_feedback_deadline",
+      "outcome": "PASS",
+      "observed": {
+        "before_deadline": "no timeout",
+        "at_one_second": "LOCK_RESPONSE_TIMEOUT",
+        "state": "FAULT",
+        "dispensing_allowed": false,
+        "lock_requested": true
+      }
+    },
+    {
+      "test": "__main__.PlanUnitTests.test_T_ADC_05_authorization_snapshot_atomicity",
+      "outcome": "PASS",
+      "observed": {
+        "committed_version": 2,
+        "committed_users": [],
+        "stale_rejected": true,
+        "invalid_snapshot_rejected": true,
+        "failed_write_rolled_back": true
+      }
+    },
+    {
+      "test": "__main__.PlanUnitTests.test_T_ADC_06_retry_boundary_and_ack_identity",
+      "outcome": "PASS",
+      "observed": {
+        "initial_send": 0,
+        "no_retry_at": 9.999,
+        "retry_at": 10,
+        "same_message_and_timestamp": true,
+        "invalid_acks_ignored": true,
+        "matching_authenticated_ack_accepted": true
+      }
+    },
+    {
+      "test": "test_adc.ADCTests.test_dispense_updates_only_selected_cabinet_once_and_survives_restart",
+      "outcome": "PASS",
+      "observed": null
+    },
+    {
+      "test": "test_adc.ADCTests.test_access_is_saved_before_unlock",
+      "outcome": "PASS",
+      "observed": null
+    },
+    {
+      "test": "test_adc.ADCTests.test_storage_failure_rolls_back_intent_and_prevents_unlock",
+      "outcome": "PASS",
+      "observed": null
+    },
+    {
+      "test": "test_adc.ADCTests.test_release_and_confirmation_require_the_current_access_sequence",
+      "outcome": "PASS",
+      "observed": null
+    },
+    {
+      "test": "test_adc.ADCTests.test_wrong_count_requires_reconciliation_and_maintenance",
+      "outcome": "PASS",
+      "observed": null
+    },
+    {
+      "test": "test_adc.ADCTests.test_restart_after_access_does_not_replay_or_complete_request",
+      "outcome": "PASS",
+      "observed": null
+    },
+    {
+      "test": "test_hms_config.ConfigurationTests.test_badge_identity_and_session_revocation_are_scoped_and_survive_restart",
+      "outcome": "PASS",
+      "observed": null
+    },
+    {
+      "test": "__main__.PlanComponentTests.test_T_ADC_11_revoked_operator_cannot_confirm",
+      "outcome": "PASS",
+      "observed": {
+        "revoked_operator_confirmation": "DENIED",
+        "stock": 40,
+        "completed_movements": 0,
+        "request_not_completed": true
+      }
+    },
+    {
+      "test": "test_adc.ADCTests.test_fault_delivery_retries_until_matching_ack",
+      "outcome": "PASS",
+      "observed": null
+    },
+    {
+      "test": "test_hms_outbox.OutboxTests.test_lost_batch_ack_replays_original_envelope_after_restart",
+      "outcome": "PASS",
+      "observed": null
+    }
+  ],
+  "scope": "Temporary databases, six module unit tests and six ADC component cases; no live HMS or physical hardware."
+}

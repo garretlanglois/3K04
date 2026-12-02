@@ -1,0 +1,21 @@
+test_T_ADC_01_cached_permissions (__main__.PlanUnitTests.test_T_ADC_01_cached_permissions) ... ok
+test_T_ADC_02_quantity_and_stock_boundaries (__main__.PlanUnitTests.test_T_ADC_02_quantity_and_stock_boundaries) ... ok
+test_T_ADC_03_atomic_stock_and_idempotent_retry (__main__.PlanUnitTests.test_T_ADC_03_atomic_stock_and_idempotent_retry) ... ok
+test_T_ADC_04_lock_feedback_deadline (__main__.PlanUnitTests.test_T_ADC_04_lock_feedback_deadline) ... ok
+test_T_ADC_05_authorization_snapshot_atomicity (__main__.PlanUnitTests.test_T_ADC_05_authorization_snapshot_atomicity) ... ok
+test_T_ADC_06_retry_boundary_and_ack_identity (__main__.PlanUnitTests.test_T_ADC_06_retry_boundary_and_ack_identity) ... ok
+test_dispense_updates_only_selected_cabinet_once_and_survives_restart (test_adc.ADCTests.test_dispense_updates_only_selected_cabinet_once_and_survives_restart) ... ok
+test_access_is_saved_before_unlock (test_adc.ADCTests.test_access_is_saved_before_unlock) ... ok
+test_storage_failure_rolls_back_intent_and_prevents_unlock (test_adc.ADCTests.test_storage_failure_rolls_back_intent_and_prevents_unlock) ... ok
+test_release_and_confirmation_require_the_current_access_sequence (test_adc.ADCTests.test_release_and_confirmation_require_the_current_access_sequence) ... ok
+test_wrong_count_requires_reconciliation_and_maintenance (test_adc.ADCTests.test_wrong_count_requires_reconciliation_and_maintenance) ... ok
+test_restart_after_access_does_not_replay_or_complete_request (test_adc.ADCTests.test_restart_after_access_does_not_replay_or_complete_request) ... ok
+test_badge_identity_and_session_revocation_are_scoped_and_survive_restart (test_hms_config.ConfigurationTests.test_badge_identity_and_session_revocation_are_scoped_and_survive_restart) ... ok
+test_T_ADC_11_revoked_operator_cannot_confirm (__main__.PlanComponentTests.test_T_ADC_11_revoked_operator_cannot_confirm) ... ok
+test_fault_delivery_retries_until_matching_ack (test_adc.ADCTests.test_fault_delivery_retries_until_matching_ack) ... ok
+test_lost_batch_ack_replays_original_envelope_after_restart (test_hms_outbox.OutboxTests.test_lost_batch_ack_replays_original_envelope_after_restart) ... ok
+
+----------------------------------------------------------------------
+Ran 16 tests in 4.043s
+
+OK

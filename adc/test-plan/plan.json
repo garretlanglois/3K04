@@ -1,0 +1,126 @@
+{
+  "document_url": "https://docs.google.com/document/d/1cZAmgvasgCzWXOON8l0ebqc5I-6xTLZ0hvOKvcl3fAE",
+  "section": "3.2 ADC Testing Plan",
+  "criteria": "We target branch coverage of authorization, access requests, confirmation, fault/recovery and delivery decisions, because both accepted and rejected outcomes must be exercised before medication access can be considered safe. The expected outcomes come from the D1 requirements, D2 specifications PS-01–PS-07 and SC-01–SC-05, and SR-ADC-01–SR-ADC-05 in Section 2.1.2. Branch coverage has not been instrumented, so passing these cases is not a claim of 100% coverage.",
+  "setup": "T-ADC-01–06 are module unit tests; T-ADC-07–12 are additional ADC component tests. Each case uses a fresh temporary database or stub, simulated drawer feedback and an HMS stub; no running HMS is required. N1/P1/T1 are synthetic nurse/pharmacist/maintenance identities. Unless stated otherwise, workflow cases use CAB1, DEMO-ACET, stock 40, MAX_DISPENSE 5, Normal mode and a closed/locked drawer. Times below are simulated boundary values. The confirmation count substitutes for a physical quantity sensor. The current prototype has one shared drawer per cabinet, so cabinet/medication stock isolation is tested without claiming physical separation of medications.\nExecution evidence: 1 December 2026, working tree at commit 96cba24, Python 3.14.7. The 12 cases below map to 16 passing test methods in adc/tests/test_d3_plan.py; adc/test-plan/results.json retains the outcomes and mapping.",
+  "integration": "ADC modules are integrated bottom-up along the USES relation: start with quantity validation, hardware simulation and configuration/storage services, then add authorization and communication adapters, CabinetStateMachine and Dispensing, and finally the workflow and GUI. Python unittest drivers supply calls and controlled time, while drawer simulation and scripted HMS socket/ACK stubs supply feedback, failures and replies; component cases then verify the cooperating ADC modules independently of the real HMS.",
+  "columns": [
+    "ID",
+    "Test Case",
+    "Expected Result",
+    "Traces To",
+    "Observed Result",
+    "Pass/Fail"
+  ],
+  "rows": [
+    [
+      "T-ADC-01",
+      "Authorization: N1 dispense/restock; P1 restock; T1 dispense/maintenance; UNKNOWN dispense; then remove N1 from cache.",
+      "Allow permitted role/operation pairs; deny all others and revoked N1.",
+      "ADC-FR-001\nPS-01\nSR-ADC-04",
+      "Permitted pairs returned True; denied pairs and revoked N1 returned False.",
+      "Pass"
+    ],
+    [
+      "T-ADC-02",
+      "InventoryStore: q=0, −1, 1.5, 6 at S=40/limit=5; q=1 at S=0; q=3 at S=2; valid q=5 at S=40 and q=1 at S=1.",
+      "Reject invalid/insufficient requests without saving intent; accept valid boundaries without changing stock.",
+      "ADC-FR-002\nPS-02\nSC-01",
+      "Invalid requests rejected; no open request saved. Both valid boundaries became ACTIVE; stock unchanged.",
+      "Pass"
+    ],
+    [
+      "T-ADC-03",
+      "InventoryStore: save request tx-03 for 2; commit 2; retry same ID and details; retry same ID with quantity 1.",
+      "40→38 once; one history record and COMPLETED request; identical retry returns saved result; conflicting retry rejected.",
+      "ADC-FR-002\nADC-FR-003\nPS-03\nSC-02\nD2 invariant 4",
+      "Stock 38; one movement record; COMPLETED. Same result on identical retry; conflicting retry rejected.",
+      "Pass"
+    ],
+    [
+      "T-ADC-04",
+      "CabinetStateMachine: stub authorized access awaiting lock feedback; lock requested at t=100; still unlocked at 100.999 and 101.000.",
+      "No premature timeout; at 1.000 s raise a lock feedback timeout fault, block dispensing and request securing.",
+      "ADC-FR-005\nADC-FR-006\nPS-05\nSR-ADC-01",
+      "No timeout at 0.999 s. At 1.000 s: Fault and lock feedback timeout; dispensing disabled; lock requested.",
+      "Pass"
+    ],
+    [
+      "T-ADC-05",
+      "Configuration: commit users v1 with N1, then empty v2; attempt stale v1, invalid v3 and v3 with an injected database write failure.",
+      "Keep the last fully committed snapshot; reject stale/invalid updates; roll back a failed write.",
+      "ADC-FR-009\nPS-01\nSR-ADC-04",
+      "Version 2 and empty user list retained after every rejected/failed update; no partial snapshot.",
+      "Pass"
+    ],
+    [
+      "T-ADC-06",
+      "CabinetLink with stub outbox/socket: send event-06 at t=0; poll at 9.999 and 10; supply wrong-credential, wrong-ID, then matching authenticated ACK.",
+      "Retry at 10 s with unchanged ID/time; ignore invalid ACKs; release in-flight delivery only on valid matching ACK.",
+      "ADC-FR-008\nPS-07\nSR-ADC-05",
+      "No retry at 9.999 s; identical envelope resent at 10 s. Invalid ACKs ignored; matching ACK accepted.",
+      "Pass"
+    ],
+    [
+      "T-ADC-07",
+      "Workflow: TEST-NURSE-001 requests 2; open, close/lock, confirm 2; repeat confirmation; restart stores.",
+      "CAB1 stock 40→38 only after verified completion; other cabinets stay locked; no repeated deduction; restart retains 38.",
+      "ADC-FR-002\nADC-FR-010\nPS-02\nPS-03\nSR-ADC-01\nSR-ADC-02",
+      "Stock 38, drawer closed/locked, COMPLETED; CAB2/CAB3 stayed locked; retry unchanged; restart retained 38.",
+      "Pass"
+    ],
+    [
+      "T-ADC-08",
+      "Request 2 while inspecting saved intent at unlock; in a fresh run inject failure saving the request authorization event.",
+      "Commit ACTIVE intent and access marker before one unlock; failed persistence rolls back intent and prevents access.",
+      "ADC-FR-003\nADC-FR-013\nSC-01\nSC-05\nSR-ADC-03",
+      "Committed intent/event visible before unlock. Failed save left no request or stock change; drawer locked, Fault.",
+      "Pass"
+    ],
+    [
+      "T-ADC-09",
+      "Confirm 2 before opening and while open; separately request 2, close/lock and confirm 1; reconcile to 39 as pharmacist, recover as technician.",
+      "Reject incomplete drawer sequence; mismatch leaves stock unchanged, UNRESOLVED and Fault; reconciliation and maintenance precede Normal.",
+      "ADC-FR-002\nADC-FR-005\nADC-FR-006\nADC-FR-012\nSC-02\nSC-04\nSR-ADC-01\nSR-ADC-02",
+      "Early confirmation rejected. Mismatch kept stock 40, UNRESOLVED and Fault; early recovery denied; reconciliation then recovery produced Normal, stock 39.",
+      "Pass"
+    ],
+    [
+      "T-ADC-10",
+      "Authorize 2, open drawer, terminate/recreate workflow against the same temporary stores before confirmation.",
+      "Retain stock; restore uncertain request as UNRESOLVED and Fault; do not complete the request or replay access.",
+      "ADC-FR-008\nADC-FR-012\nPS-04\nSR-ADC-03",
+      "After restart: stock 40, UNRESOLVED, Fault and locked drawer; no completed dispense recorded.",
+      "Pass"
+    ],
+    [
+      "T-ADC-11",
+      "Authorization update: revoke the signed-in badge before begin; in a fresh active request revoke TEST-NURSE-001 after close/lock, then confirm 2.",
+      "Deny both new access and confirmation using the latest committed list; do not complete or deduct stock for the revoked operator.",
+      "ADC-FR-001\nADC-FR-009\nPS-01\nPS-02\nSR-ADC-04",
+      "Begin and confirmation both denied. Stock 40, no completed movement; revocation/scoping persisted across restart.",
+      "Pass"
+    ],
+    [
+      "T-ADC-12",
+      "Fault sender stub: outage, wrong event ACK, correct ACK. Separately lose a batch ACK and reopen the durable outbox; supply mismatched then matching ACK.",
+      "Keep pending records; replay original envelope and IDs after restart; retire only correctly acknowledged deliveries.",
+      "ADC-FR-007\nADC-FR-008\nPS-07\nSR-ADC-05",
+      "Fault remained pending after outage/wrong ACK. Original batch restored after restart; mismatches retained it; matching ACK retired it.",
+      "Pass"
+    ]
+  ],
+  "verification": {
+    "module_unit_cases": 6,
+    "additional_adc_component_cases": 6,
+    "passing_test_methods": 16,
+    "existing_adc_suite_passed": 75,
+    "branch_percentage_measured": false,
+    "rendered_pages_checked": [
+      12,
+      13,
+      14,
+      15
+    ]
+  }
+}
