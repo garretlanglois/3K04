@@ -53,3 +53,18 @@ next-env.d.ts
 /adc/data/*.sqlite3*
 /adc/src/adc/logs/
 __pycache__/
+
+# Local deliverables, course materials, and generated diagrams
+/Deliverable 3 - Submission - SFWRENG 3K04_Software Development - MECHTRON 3K04 - McMaster University.pdf
+/Integration-Demo-Guide.pdf
+/Requirements Document - SFWRENG 3K04 Team 20 - HMS Component (11).pdf
+/SFWRENG 3K04 - Deliverable 3.pdf
+/Team-20-Deliverable-3.docx
+/Team-20-Deliverable-3.pdf
+/Week 10.pdf
+/Week 11.pdf
+/Week 8.pdf
+/Week 9.pdf
+/deliverable-3.pdf
+/diagrams/Integration-Workflow.png
+/diagrams/alarm-test-coverage.html

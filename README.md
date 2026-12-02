@@ -75,6 +75,43 @@ If you start the two applications in separate terminals, set
 `HMS_SIMULATOR_CATALOG_DIR` to the absolute path of `adc/src/adc` before
 starting the HMS to enable the same import.
 
+## Resetting the HMS and ADC
+
+Stop all running HMS, proxy, ADC, and demo processes with Ctrl+C before resetting.
+**This deletes accounts, cabinet registrations, history, alarms, inventory changes,
+and pending transactions.** Code and installed dependencies remain.
+
+From the repository root, run these commands in Bash or Zsh:
+
+```bash
+rm -f hms/{hms,demo}.db{,-wal,-shm,-journal}
+rm -f adc/data/{faults,inventory,mock_hms}.sqlite3{,-wal,-shm,-journal}
+unset ADC_CAB1_CREDENTIAL ADC_CAB2_CREDENTIAL ADC_CAB3_CREDENTIAL
+./start.sh
+```
+
+These commands reset the default database locations, including the separate demo
+and mock HMS databases if present. If you configured `DB_FILE` or
+`ADC_MOCK_HMS_DB`, remove that database and its `-wal`, `-shm`, and `-journal`
+sidecar files too while the software is stopped.
+
+Startup recreates the integration databases and default ADC inventory. Development
+demo accounts are recreated unless `HMS_DEMO_ACCOUNTS=false` is set.
+Open [http://localhost:3000](http://localhost:3000), sign in as an IT Admin, and
+register `CAB1`, `CAB2`, and `CAB3` again on the **Cabinets** page.
+Stop the launcher with Ctrl+C, then set the newly issued keys and restart in the
+same terminal:
+
+```bash
+export ADC_CAB1_CREDENTIAL='<new key issued for CAB1>'
+export ADC_CAB2_CREDENTIAL='<new key issued for CAB2>'
+export ADC_CAB3_CREDENTIAL='<new key issued for CAB3>'
+./start.sh
+```
+
+The old cabinet keys no longer work. Update any saved shell configuration that
+exports those keys so later sessions use the new values.
+
 ## Running the HMS
 
 The Hospital Management System (HMS) is in the `hms` folder. Install its
