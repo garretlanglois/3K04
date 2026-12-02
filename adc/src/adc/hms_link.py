@@ -90,7 +90,7 @@ class CabinetLink:
         if not outbox.resolve(self.cabinet, kind, payload):
             return
         if kind == 'ACK':
-            self.status[self.cabinet] = 'Last HMS acknowledgement at ' + time.strftime('%H:%M:%S')
+            self.status[self.cabinet] = 'HMS connected; last acknowledgement at ' + time.strftime('%H:%M:%S')
         else:
             self.status[self.cabinet] = 'HMS rejected a delivery; queued for retry'
             logger.warning('HMS rejected %s %s from %s (%s)', self.in_flight['message_type'],
@@ -128,9 +128,11 @@ class CabinetLink:
             self.receive(reply, hms_key, outbox, logger)
         if not events & zmq.POLLOUT:
             self.connected = False
+            self.disconnected()
             return
         if not self.connected:
             self.connected = self.synchronizing = True
+            self.status[self.cabinet] = 'HMS connecting/retrying; awaiting acknowledgement'
             self.config_requests = dict.fromkeys(CONFIG_TYPES, (None, 0))
             self.retry_at = self.read_at = 0
         if now >= self.next_heartbeat:
@@ -156,8 +158,13 @@ class CabinetLink:
                 self.synchronizing = False
                 self.read_at = now + 0.25
         if self.in_flight and now >= self.retry_at:
+            if self.retry_at:
+                self.status[self.cabinet] = 'HMS not responding; retrying — records retained locally'
             self.socket.send_json(dict(self.in_flight, credential=self.credential), flags=zmq.DONTWAIT)
             self.retry_at = now + T_ACK
+
+    def disconnected(self):
+        self.status[self.cabinet] = 'HMS disconnected; retrying — records retained locally'
 
 
 def _database_busy(exc):
@@ -181,7 +188,7 @@ def cabinet_link(cabinets, fault_path, inventory_path, logger):
     endpoint = os.getenv('ADC_ZMQ_ENDPOINT', 'tcp://localhost:5555')
     hms_key = os.getenv('HMS_CREDENTIAL', 'hms-demo-key')
     stop = threading.Event()
-    status = {cabinet.cabinet_id: 'Awaiting HMS acknowledgement' for cabinet, _ in configured}
+    status = {cabinet.cabinet_id: 'HMS connecting/retrying; awaiting acknowledgement' for cabinet, _ in configured}
 
     def run():
         # The worker owns both SQLite connections and the sockets. Disk and network
@@ -204,7 +211,7 @@ def cabinet_link(cabinets, fault_path, inventory_path, logger):
                         try:
                             link.poll(zmq, outbox, hms_key, logger, time.monotonic())
                         except zmq.Again:
-                            pass  # Peer disconnected between poll and send.
+                            link.disconnected()  # Peer disconnected between poll and send.
                         except sqlite3.OperationalError as exc:
                             if not _database_busy(exc):
                                 raise

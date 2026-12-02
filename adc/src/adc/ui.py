@@ -25,7 +25,7 @@ ROLE_LABELS = {
 class DispensingWindow:
     def __init__(self, root, workflow, delivery=None, hms_status=None):
         self.root, self.workflow, self.delivery = root, workflow, delivery
-        self.hms_status = hms_status or {}
+        self.hms_status = hms_status if hms_status is not None else {}
         root.title('ADC | Operator sign-in')
         root.geometry('960x660')
         root.minsize(920, 640)

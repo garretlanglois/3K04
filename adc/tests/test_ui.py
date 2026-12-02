@@ -33,13 +33,26 @@ class SelectorUITests(unittest.TestCase):
         logger = Mock(spec=logging.Logger)
         auth = authorization(logger)
         self.flow = DispenseWorkflow(create_cabinets(logger, faults, self.inventory, auth), auth)
-        self.window = DispensingWindow(self.root, self.flow)
+        self.hms_status = {}
+        self.window = DispensingWindow(self.root, self.flow, hms_status=self.hms_status)
         self.root.update_idletasks()
 
     def login(self):
         self.window.badge.set('TEST-NURSE-001')
         self.window.login_button.invoke()
         self.assertEqual(self.flow.user_id, 'TEST-NURSE-001')
+
+    def test_connection_status_refreshes_and_follows_selected_cabinet(self):
+        self.hms_status['CAB1'] = 'HMS connected; last acknowledgement at 12:00:00'
+        self.hms_status['CAB2'] = 'HMS connecting/retrying; awaiting acknowledgement'
+        self.window._refresh()
+        self.assertEqual(self.window.connection.get(), self.hms_status['CAB1'])
+        self.hms_status['CAB1'] = 'HMS disconnected; retrying — records retained locally'
+        self.window._refresh()
+        self.assertEqual(self.window.connection.get(), self.hms_status['CAB1'])
+        self.window.cabinet.set('CAB2')
+        self.window._select_cabinet()
+        self.assertEqual(self.window.connection.get(), self.hms_status['CAB2'])
 
     def test_medication_selector_keeps_session_and_dispenses_selected_stock(self):
         self.login()

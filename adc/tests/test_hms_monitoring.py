@@ -47,6 +47,69 @@ class HmsMonitoringTests(unittest.TestCase):
             self.assertEqual(self.poll(now + 9.99), [])
         self.assertEqual(len(ids), len(set(ids)))
 
+    def queue_delivery(self):
+        delivery = dict(message_type='EVENT', message_id='event-1', protocol_version=2,
+                        occurred_at=1, cabinet_id='CAB2', payload={})
+        self.outbox.next_delivery.side_effect = lambda *args, **kwargs: (
+            None if self.outbox.resolve.called else delivery)
+        self.outbox.resolve.return_value = True
+        return delivery
+
+    def delivery_ack(self):
+        return dict(self.request, message_type='ACK',
+                    payload={'reply_to': self.link.in_flight['message_id']})
+
+    def test_disconnect_replaces_previous_acknowledgement(self):
+        self.queue_delivery()
+        self.poll(0)
+        self.poll(1, self.delivery_ack())
+        self.assertIn('HMS connected', self.link.status['CAB2'])
+        self.assertEqual(self.poll(2, writable=False), [])
+        self.assertIn('disconnected; retrying', self.link.status['CAB2'])
+        self.assertIn('records retained locally', self.link.status['CAB2'])
+        self.poll(3)
+        self.assertIn('awaiting acknowledgement', self.link.status['CAB2'])
+
+    def test_missing_delivery_ack_shows_retrying_and_preserves_message(self):
+        delivery = self.queue_delivery()
+        self.poll(0)
+        self.poll(9.99)
+        self.assertIn('awaiting acknowledgement', self.link.status['CAB2'])
+        sent = self.poll(10)
+        self.assertIn('not responding; retrying', self.link.status['CAB2'])
+        self.assertCountEqual([msg['message_type'] for msg in sent], ['HEARTBEAT', 'STATUS', 'EVENT'])
+        self.assertEqual(sent[-1], dict(delivery, credential='cabinet-key'))
+        self.poll(11, self.delivery_ack())
+        self.assertIn('HMS connected', self.link.status['CAB2'])
+        self.poll(20)
+        self.assertIn('HMS connected', self.link.status['CAB2'])
+        self.poll(30)
+        self.assertIn('HMS connected', self.link.status['CAB2'])
+
+    def test_forged_or_unrelated_ack_cannot_clear_retry_status(self):
+        self.queue_delivery()
+        self.poll(0)
+        self.poll(10)
+        ack = self.delivery_ack()
+        for override in (dict(credential='wrong-key'), dict(cabinet_id='CAB1'),
+                         dict(payload={'reply_to': 'unknown'})):
+            with self.subTest(override=override):
+                self.poll(11, dict(ack, **override))
+                self.assertIn('not responding; retrying', self.link.status['CAB2'])
+
+    def test_heartbeats_do_not_require_acknowledgements(self):
+        for now in (0, 10, 20, 30):
+            self.poll(now)
+            self.assertIn('awaiting acknowledgement', self.link.status['CAB2'])
+
+    def test_rejected_heartbeat_keeps_registration_error_visible(self):
+        self.poll(0)
+        nack = dict(self.request, message_type='NACK', payload={
+            'reply_to': self.link.heartbeat_id, 'error_code': 'DATA_ERROR', 'error': 'Rejected'})
+        self.poll(1, nack)
+        self.poll(10)
+        self.assertEqual(self.link.status['CAB2'], 'HMS rejected heartbeat; check registration')
+
     def test_mode_changes_and_requests_do_not_delay_the_heartbeat(self):
         self.poll(0)
         for now, mode in enumerate([State.FAULT, State.MAINTENANCE, State.SELF_TEST], start=1):
