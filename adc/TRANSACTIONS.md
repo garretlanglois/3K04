@@ -35,6 +35,15 @@ print(result.quantity_before, result.quantity_after)
 For restocking, use `begin(12, user_id='TEST-PHARMACIST-001', operation='RESTOCK')`
 and confirm the actual replenished quantity in the same way.
 
+The GUI workflow also accepts `begin(quantity, operation='RESTOCK')`. Opening and
+confirmation recheck the saved request's operation and actor. GUI sign-in accepts
+cached operational roles independently of dispensing permission. Nurses and
+charge nurses dispense, pharmacy technicians restock/reconcile, pharmacists have
+both capabilities, and maintenance technicians enter maintenance and recover.
+`workflow.reconcile(transaction_id, count, reason)`, `enter_maintenance()` and
+`recover()` obtain their actor from the cabinet session and delegate to existing
+services. Role and permission display fields are refreshed from the HMS cache.
+
 `begin()` checks cached permission, Normal mode, hardware, stock and quantity
 limits, then commits intent before issuing an unlock. It does not change stock.
 `confirm()` checks the actor, requested quantity, safe hardware and mode, issues a
@@ -187,5 +196,4 @@ reconnection.
 
 Runtime databases are ignored by Git. Existing databases gain the audit/recovery
 tables and fault metadata columns without resetting inventory or deleting history.
-This prototype does not implement finite queue-capacity management, dose schedules,
-or the full GUI; those are separate requirements.
+This prototype does not implement finite queue-capacity management or dose schedules.
