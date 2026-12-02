@@ -189,7 +189,17 @@ Type `list` for cabinet IDs and their heartbeat status, `help` for commands, or 
 
 ## Tests
 
-Run the tests with `npm test`.
+Run the tests with `npm test` from the `hms` folder.
+
+To run a single test file, start from the repository root:
+
+```bash
+cd hms
+npm test -- --runInBand <test file here>
+```
+
+Replace `<test file here>` with the test file's path relative to `hms`, including
+the `tests/` prefix, and omit the angle brackets.
 
 With the HMS and proxy running, two longer checks (from the `hms` folder):
 
@@ -199,3 +209,26 @@ With the HMS and proxy running, two longer checks (from the `hms` folder):
 - `npm run uptime` checks the HMS every 10 seconds and logs to `uptime.csv`,
   printing the uptime so far (HMS-NFR-001). List scheduled maintenance
   windows as `start,end` lines in `maintenance.csv` to leave them out.
+
+### Python ADC tests
+
+Run these commands from the repository root using the Python environment installed
+in **Running the HMS and ADC together**. If you are in `hms`, run `cd ..` first.
+
+To run all Python tests:
+
+```bash
+adc/.venv/bin/python -m unittest discover -s adc/tests -v
+```
+
+To run a single Python test file:
+
+```bash
+adc/.venv/bin/python -m unittest discover -s adc/tests -p '<test file here>' -v
+```
+
+Replace `<test file here>` with the filename, such as `test_adc.py`, without the
+`adc/tests/` prefix or angle brackets. Keep the quotes.
+
+To narrow that file to a particular test, append `-k '<test name here>'`, replacing
+the placeholder with the test method's name or a unique part of it.
