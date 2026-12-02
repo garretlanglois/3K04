@@ -221,6 +221,12 @@ To run all Python tests:
 adc/.venv/bin/python -m unittest discover -s adc/tests -v
 ```
 
+To run the D3 Python tests:
+
+```bash
+adc/.venv/bin/python -m unittest discover -s adc/tests -p 'test_d3_plan.py' -v
+```
+
 To run a single Python test file:
 
 ```bash
